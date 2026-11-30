@@ -1,0 +1,41 @@
+# Epic: USGS Earthquake Map Dashboard. Split adopted verbatim from the prd-epic Chunky story slice map (S1-S3).
+# Table order is build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "See quakes near me"
+description = "A visitor opens the app, shares their location (or falls back to the world view), and sees the matching quakes with default filters, a loading state and each quake's details. Brings up the project scaffold and the backend in front of USGS with validation messages, parallel count and fetch, 60 s cache, slim results and the per-request log line that S2 and S3 build on."
+verify = "With USGS mocked, opening the app with location allowed shows markers, count and fetched-at for 100 km / 7 days / M2.5+ and a marker opens its details; location denied or no position within 5 s shows the world view and click prompt; invalid filters are rejected without a USGS call; a repeat query within 60 s is a cache hit in the log; no browser request goes to earthquake.usgs.gov and OSM attribution is visible."
+covers = ["R1", "R4", "R5", "R9", "R10", "R11"]
+after = []
+hitl = false
+risk = "high"
+references = ["prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#uj-1--were-there-earthquakes-near-my-home-recently", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#alternate-flows", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#requirements", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#rules-edge-cases-and-failure-modes", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#instrumentation"]
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Explore other places and filters"
+description = "A visitor clicks elsewhere and changes radius, time (presets and custom dates) and magnitude range, and the map refreshes showing only the latest result, with S1's backend validation messages shown in the UI. An empty result is explained with a suggestion to widen."
+verify = "With USGS mocked, clicking a new point, changing radius, a preset, a custom date range and the magnitude range each refresh markers, count and distances; a slow earlier response never replaces a newer one; invalid dates or magnitudes show the backend's message; zero matches show the empty-state message naming the filters."
+covers = ["R2", "R3", "R4", "R6"]
+after = [1]
+hitl = false
+risk = "medium"
+references = ["prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#uj-2--what-about-around-my-parents-town", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#alternate-flows", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#rules-edge-cases-and-failure-modes"]
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Trust the result under stress"
+description = "An over-cap query shows the 20,000 strongest with a banner built from S1's parallel total count and a narrow action that sets S2's magnitude filter, and a USGS outage shows an error with retry. The benchmark and contract-check scripts prove KR-1 to KR-3 when a person runs them against the live API and records the results in NOTES.md."
+verify = "Mocked tests cover the over-20,000 banner and narrow action and the USGS error/10 s timeout with retry; the benchmark and contract-check scripts run by hand against the live API and their results are written to NOTES.md."
+covers = ["R7", "R8", "R12", "R13"]
+after = [1, 2]
+hitl = true
+risk = "medium"
+references = ["prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#alternate-flows", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#rules-edge-cases-and-failure-modes", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#instrumentation", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#open-questions"]
+refine = true
