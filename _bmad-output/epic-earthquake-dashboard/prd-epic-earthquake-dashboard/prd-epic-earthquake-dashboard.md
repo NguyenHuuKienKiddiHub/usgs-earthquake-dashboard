@@ -37,7 +37,7 @@ sources:
 | KR | What is proven | Passable | Good | Excellent | How it is measured |
 |---|---|---|---|---|---|
 | **KR-1 — Matches USGS** | For the same filters, the app shows the same events as USGS | 3 hand-picked queries give identical event-id sets | Automated check over a fixed set of queries passes | Good, plus every result shows the USGS total from `/count` and it matches what is shown (or the cap banner explains the gap) | Contract-check script against the live API, run by hand (never in the unit suite) |
-| **KR-2 — Fast** | First, uncached response for any query of ≤ 20,000 events arrives in under 3 s | p95 < 3 s for the default resident query | p95 < 3 s for 30 days, worldwide, M2.5+ | Good, plus a repeated query served from cache in < 300 ms | Benchmark script, 10 runs per query, timed at the browser-facing endpoint |
+| **KR-2 — Fast** | First, uncached responses arrive quickly enough for the primary user and acceptably for large queries | Default resident query: p95 < 3 s | Resident query p95 < 2 s, and 30 days worldwide M2.5+ p95 < 4 s | Good, plus a repeated query served from cache in < 300 ms | Benchmark script, 10 runs per query, timed at the browser-facing endpoint |
 | **KR-3 — Handles the 20,000 cap** | A query matching more than 20,000 events never errors | Cap banner with shown/total counts | Count and strongest-20,000 fetched in parallel, so an over-cap query never waits for a USGS rejection and then a retry; banner names the magnitude above which the result is complete | Good, plus the 20,000-event payload is slimmed to ≤ 3 MB (target to confirm by measurement, OQ-1) | Automated tests with mocked USGS; one manual run against the live API |
 
 **Invariants** (pass or fail):
@@ -62,6 +62,9 @@ sources:
 | `/count`, 1 year, all magnitudes | 4.9 s — counting a huge range costs about as much as the rejection |
 | `/count`, 30 days, 100 km around Tokyo, M2.5+ | 0.85 s |
 | `/query`, 7 days, 100 km around Tokyo, M2.5+ | 1.3 s |
+| Latency, 5 runs each, uncached: 100 km around Tokyo, 7 days, M2.5+ | 0.81–1.25 s, 310 B |
+| Latency, 5 runs each, uncached: 100 km around Los Angeles, 30 days, M2.5+ | 0.87–1.33 s, 23 KB |
+| Latency, 5 runs each, uncached: worldwide, 30 days, M2.5+ | 2.32–2.89 s, 1.26 MB — why the worldwide target is 4 s, not 3 s |
 | Newest event in the feed | 30 min old, status `automatic` (revised later); USGS feeds update every minute |
 | `/query`, 1 year, 500 km around (−18, 179.9) — across the 180° meridian | 607 events: 22 east of 180°, 585 west — USGS handles the wrap |
 | `/count`, 30 days, no magnitude filter vs `minmagnitude=-10` | 9,497 vs 9,496 — events with no magnitude drop out of any magnitude filter |
@@ -74,7 +77,7 @@ Linh lives in a quake-prone area and felt a light shake last night. She opens th
 
 1. The app asks for her location straight away (browser permission prompt), explaining why in one line. (FR-1)
 2. She allows it. The map centres on her position with a circle of 100 km radius (adjustable 10–1,000 km); time defaults to the last 7 days (presets 24 h / 7 days / 30 days, or a custom from–to date range) and magnitude to M2.5 and up (a min–max range she can set). (FR-2, FR-5, FR-6, FR-7)
-3. Within 3 seconds the map shows the matching quakes as markers sized and coloured by magnitude, with a count ("12 earthquakes") and "data as of 21:04:10". (FR-8, FR-13–FR-16)
+3. Within 2 seconds the map shows the matching quakes as markers sized and coloured by magnitude, with a count ("12 earthquakes") and "data as of 21:04:10". (FR-8, FR-13–FR-16)
 4. She clicks the largest marker and sees: M4.1, 29 Nov 23:12 (her local time), depth 10 km, "15 km SW of …", 38 km from her point, and a link to the USGS event page. (FR-9)
 5. **Value lands:** she confirms last night's shake was a real M4.1 quake 38 km away.
 
