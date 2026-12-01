@@ -41,15 +41,24 @@ async function get(baseUrl: string, params: Record<string, string | number>): Pr
   return res;
 }
 
+/** Writes one section to stdout at once, so a later failure cannot lose what was already measured. */
+const print = (...lines: string[]) => process.stdout.write(`${lines.join('\n')}\n\n`);
+
 async function main(): Promise<void> {
-  const startedAt = new Date();
-  const lines: string[] = [`### Benchmark — ${startedAt.toISOString()} (live USGS, ${RUNS} uncached runs each)`, ''];
+  print(`### Benchmark — ${new Date().toISOString()} (live USGS, ${RUNS} uncached runs each)`);
 
   // Uncached: a cache TTL of 0 sends every request to USGS.
   const uncached = await startServer({ cacheTtlMs: 0 });
-  const latencyRows: (string | number)[][] = [];
-  let capped: TimedResponse;
   try {
+    await measure(uncached.baseUrl);
+  } finally {
+    await uncached.close();
+  }
+}
+
+async function measure(uncachedUrl: string): Promise<void> {
+  {
+    const latencyRows: (string | number)[][] = [];
     for (const [name, params, target] of [
       ['Resident: 100 km around Tokyo, 7 days, M2.5+', RESIDENT, 'Good < 2 s'],
       ['Worldwide, 30 days, M2.5+', WORLDWIDE, 'Good < 4 s'],
@@ -57,7 +66,7 @@ async function main(): Promise<void> {
       const times: number[] = [];
       let last!: TimedResponse;
       for (let i = 0; i < RUNS; i += 1) {
-        last = await get(uncached.baseUrl, params);
+        last = await get(uncachedUrl, params);
         times.push(last.ms);
         process.stderr.write(`${name}: run ${i + 1}/${RUNS} ${formatMs(last.ms)}\n`);
       }
@@ -71,14 +80,17 @@ async function main(): Promise<void> {
         target,
       ]);
     }
-    process.stderr.write('Capped payload: worldwide, 365 days, M−1+ …\n');
-    capped = await get(uncached.baseUrl, cappedQuery(Date.now()));
-  } finally {
-    await uncached.close();
+    print(
+      '**KR-2 — uncached latency (`GET /api/earthquakes`)**',
+      '',
+      markdownTable(['Query', 'p95', 'Min – max', 'USGS total', 'Payload', 'KR-2 target'], latencyRows),
+    );
   }
 
-  // Cached repeat: the default 60 s TTL; the first request fills the cache, the second is timed.
-  const cachedServer = await startServer({});
+  // Cached repeat: the default 60 s TTL on an app with a frozen clock, so the pair cannot straddle a
+  // minute boundary (presets round "now" to the minute). The first request fills the cache.
+  const frozenNow = Date.now();
+  const cachedServer = await startServer({ clock: () => frozenNow });
   let first: TimedResponse;
   let repeat: TimedResponse;
   try {
@@ -87,28 +99,32 @@ async function main(): Promise<void> {
   } finally {
     await cachedServer.close();
   }
-  const sameFetch = (first.body as SearchResult).fetchedAt === (repeat.body as SearchResult).fetchedAt;
-
-  lines.push('**KR-2 — uncached latency (`GET /api/earthquakes`)**', '');
-  lines.push(markdownTable(['Query', 'p95', 'Min – max', 'USGS total', 'Payload', 'KR-2 target'], latencyRows), '');
-  lines.push('**KR-2 — cached repeat (resident query, 60 s TTL)**', '');
-  lines.push(
+  const cacheHit = (first.body as SearchResult).fetchedAt === (repeat.body as SearchResult).fetchedAt;
+  print(
+    '**KR-2 — cached repeat (resident query, 60 s TTL)**',
+    '',
     markdownTable(
       ['First (uncached)', 'Repeat', 'Served from cache (same fetchedAt)', 'KR-2 Excellent target'],
-      [[formatMs(first.ms), formatMs(repeat.ms), sameFetch ? 'yes' : 'NO', '< 300 ms']],
+      [[formatMs(first.ms), formatMs(repeat.ms), cacheHit ? 'yes' : 'NO — FAIL', '< 300 ms']],
     ),
-    '',
   );
+  if (!cacheHit) process.exitCode = 1;
+
+  process.stderr.write('Capped payload: worldwide, 365 days, M−1+ …\n');
+  const capped = await get(uncachedUrl, cappedQuery(Date.now()));
   const c = capped.body as SearchResult;
-  lines.push('**KR-3 / OQ-1 — capped payload (worldwide, last 365 days, M−1–10)**', '');
-  lines.push(
+  // OQ-1 is about a capped response; an uncapped one would measure the wrong thing.
+  if (!c.capped) process.exitCode = 1;
+  print(
+    '**KR-3 / OQ-1 — capped payload (worldwide, last 365 days, M−1–10)**',
+    '',
     markdownTable(
       ['USGS total', 'Events returned', 'Capped', 'Complete from', 'Payload', 'Time', 'OQ-1 target'],
       [
         [
           c.total.toLocaleString('en-US'),
           c.events.length.toLocaleString('en-US'),
-          c.capped ? 'yes' : 'no',
+          c.capped ? 'yes' : 'NO — FAIL: response not capped, size is not OQ-1',
           c.completeFromMag === null ? '—' : `M${c.completeFromMag.toFixed(1)}`,
           `${formatBytes(capped.bytes)} (${capped.bytes.toLocaleString('en-US')} B)`,
           formatMs(capped.ms),
@@ -117,7 +133,6 @@ async function main(): Promise<void> {
       ],
     ),
   );
-  process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 main().catch((err: unknown) => {
