@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Earthquake map (layout B, desktop)</title>
+<style>
+/*
+  Key screen mockup: the single map screen of epic-earthquake-dashboard.
+  Governing contracts: EXPERIENCE.md (#information-architecture, #component-patterns,
+  #state-patterns, #key-flows) and DESIGN.md (tokens below). Spines win on conflict.
+  Self-contained: no network requests. The map background is a drawn placeholder
+  standing in for OpenStreetMap tiles; all quake data is fake.
+*/
+:root{
+  --surface:#FFFFFF; --surface-muted:#F5F7F9; --ink:#1B2430; --ink-muted:#5B6675;
+  --border:#E2E6EB; --primary:#1F5FAD; --primary-ink:#FFFFFF; --focus:#1F5FAD;
+  --land:#EEF0EA; --water:#CFE0EA; --road:#FFFFFF; --map-line:#C9D3CC;
+  --search-circle:#1F5FAD;
+  --mag-minor:#8DA3B8; --mag-light:#F2C14E; --mag-moderate:#F08A3C; --mag-strong:#D9483B; --mag-major:#7A1F3D;
+  --warn-bg:#FFF4E0; --warn-border:#F0B44C; --warn-ink:#5C3B00;
+  --error-bg:#FDECEA; --error-border:#E5897F; --error-ink:#8A1C12;
+  --info-bg:#EAF2FB; --info-border:#9DBFE6; --info-ink:#123A66;
+  --radius-sm:6px; --radius-md:10px; --radius-lg:14px;
+  --shadow-panel:0 6px 24px rgba(20,30,45,.16),0 1px 3px rgba(20,30,45,.08);
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:var(--font);color:var(--ink);font-size:14px;line-height:1.45;overflow:hidden}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* Map */
+#map{position:absolute;inset:0;background:var(--water);cursor:crosshair;overflow:hidden}
+#map.tiles-failed{background:#FFFFFF}
+#map.tiles-failed #basemap{display:none}
+#basemap{position:absolute;inset:0;width:100%;height:100%}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#overlay .quake{pointer-events:auto;cursor:pointer;stroke:#fff;stroke-width:1.2;transition:opacity .2s}
+#overlay .quake:hover{stroke:#1B2430;stroke-width:2}
+#overlay .quake.selected{stroke:#1B2430;stroke-width:2.5}
+#overlay.dim .quake{opacity:.35}
+
+/* Floating filter panel */
+#panel{position:absolute;top:16px;left:16px;width:360px;max-height:calc(100% - 32px);overflow:auto;background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-panel);z-index:5;transition:transform .2s}
+#panel.collapsed{width:auto}
+#panel.collapsed .panel-body{display:none}
+.panel-head{display:flex;align-items:flex-start;gap:8px;padding:14px 16px 12px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:1;border-radius:var(--radius-lg) var(--radius-lg) 0 0}
+.panel-head h1{font-size:17px;margin:0;font-weight:650;letter-spacing:-.01em}
+.status{font-size:13px;color:var(--ink-muted);margin-top:2px}
+.status strong{color:var(--ink);font-weight:600}
+.icon-btn{margin-left:auto;border:1px solid var(--border);background:var(--surface);border-radius:var(--radius-sm);width:30px;height:30px;cursor:pointer;display:grid;place-items:center;flex:none}
+.progress{height:3px;background:transparent;overflow:hidden;position:absolute;left:0;right:0;bottom:-1px}
+.progress.on{background:#DCE7F5}
+.progress.on::after{content:"";display:block;height:100%;width:40%;background:var(--primary);animation:slide 1s linear infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.panel-body{padding:4px 16px 16px}
+.field{padding:12px 0;border-bottom:1px solid var(--border)}
+.field:last-child{border-bottom:none}
+.field-label{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-muted);margin-bottom:8px}
+.field-label output{text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink);font-weight:600}
+.point-row{display:flex;align-items:center;gap:8px}
+.point-name{font-weight:600}
+.point-coords{font-size:12px;color:var(--ink-muted)}
+.hint{font-size:12.5px;color:var(--ink-muted);margin-top:6px}
+.btn{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius-sm);padding:6px 10px;cursor:pointer;font-size:13px;white-space:nowrap}
+.btn:hover{background:var(--surface-muted)}
+.btn-primary{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+.btn-primary:hover{background:#184F92}
+input[type=range]{width:100%;accent-color:var(--primary)}
+input[type=range]:disabled{opacity:.4}
+.range-ends{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-muted)}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
+.seg button{border:none;border-right:1px solid var(--border);background:var(--surface);padding:7px 0;cursor:pointer;font-size:13px}
+.seg button:last-child{border-right:none}
+.seg button[aria-pressed=true]{background:var(--primary);color:var(--primary-ink);font-weight:600}
+.dates,.mags{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.dates[hidden]{display:none}
+.mini-label{font-size:12px;color:var(--ink-muted);display:block;margin-bottom:3px}
+.input{width:100%;border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;background:var(--surface)}
+.input.invalid{border-color:var(--error-border);background:var(--error-bg)}
+.field-error{color:var(--error-ink);font-size:12.5px;margin-top:6px;display:flex;gap:6px}
+.field-error[hidden]{display:none}
+.mag-scale{display:flex;gap:4px;margin-top:10px;flex-wrap:wrap}
+.chip{font-size:12px;border:1px solid var(--border);border-radius:999px;padding:2px 8px;cursor:pointer;background:var(--surface)}
+.chip:hover{background:var(--surface-muted)}
+
+/* Result cards inside panel */
+.result-card{margin-top:12px;padding:12px;border-radius:var(--radius-md);background:var(--surface-muted);border:1px solid var(--border)}
+.result-card[hidden]{display:none}
+.result-card h2{font-size:14px;margin:0 0 4px}
+.result-card p{margin:0 0 10px;color:var(--ink-muted)}
+.result-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Banners over the map (top centre of the visible map area) */
+#banners{position:absolute;top:16px;left:392px;right:16px;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:4;pointer-events:none}
+.banner{pointer-events:auto;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:var(--radius-md);border:1px solid;box-shadow:0 2px 10px rgba(20,30,45,.10);max-width:640px}
+.banner[hidden]{display:none}
+.banner .b-icon{font-size:16px;line-height:1}
+.banner-warn{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn-ink)}
+.banner-error{background:var(--error-bg);border-color:var(--error-border);color:var(--error-ink)}
+.banner-info{background:var(--info-bg);border-color:var(--info-border);color:var(--info-ink)}
+.banner .btn{background:#fff}
+
+/* Legend, scale, attribution */
+#legend{position:absolute;left:16px;bottom:16px;background:rgba(255,255,255,.95);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);padding:10px 12px;z-index:3;font-size:12px}
+#legend h3{margin:0 0 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-muted)}
+.leg-row{display:flex;align-items:center;gap:10px}
+.leg-item{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:34px}
+.leg-dot{border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+#scale{position:absolute;right:16px;bottom:34px;z-index:3;font-size:11.5px;color:var(--ink);text-align:center}
+#scale .bar{height:6px;border:2px solid var(--ink);border-top:none;width:100px;margin-top:2px}
+#attrib{position:absolute;right:0;bottom:0;background:rgba(255,255,255,.85);font-size:11px;padding:2px 6px;z-index:3;color:#333}
+#attrib a{color:var(--primary)}
+#tiles-note{position:absolute;right:16px;bottom:70px;font-size:12px;color:var(--ink-muted);background:#fff;border:1px dashed var(--border);border-radius:var(--radius-sm);padding:4px 8px;z-index:3}
+#tiles-note[hidden]{display:none}
+
+/* Event popup */
+#popup{position:absolute;z-index:6;width:290px;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);padding:12px 14px 12px;transform:translate(-50%,calc(-100% - 14px))}
+#popup[hidden]{display:none}
+#popup::after{content:"";position:absolute;left:50%;bottom:-7px;width:14px;height:14px;background:var(--surface);transform:translateX(-50%) rotate(45deg);box-shadow:3px 3px 6px rgba(20,30,45,.08)}
+.pop-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.mag-badge{font-weight:700;font-size:16px;border-radius:var(--radius-sm);padding:3px 8px;color:#fff}
+.pop-place{font-weight:600;line-height:1.3}
+.pop-close{margin-left:auto;border:none;background:none;font-size:18px;cursor:pointer;color:var(--ink-muted);align-self:flex-start}
+.pop-rows{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px;margin:0}
+.pop-rows dt{color:var(--ink-muted)}
+.pop-rows dd{margin:0}
+.pop-link{display:inline-block;margin-top:10px;color:var(--primary);font-weight:600;text-decoration:none}
+.pop-link:hover{text-decoration:underline}
+
+/* Locating overlay */
+#locate-card{position:absolute;top:16px;left:392px;z-index:6;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-panel);padding:14px 16px;max-width:380px}
+#locate-card[hidden]{display:none}
+#locate-card h2{font-size:15px;margin:0 0 4px}
+#locate-card p{margin:0 0 10px;color:var(--ink-muted)}
+.fake-browser-prompt{border:1px solid #C7CDD4;border-radius:8px;padding:10px;background:#F8F9FA;font-size:12.5px}
+.fake-browser-prompt .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+.tag{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:#8A94A3;margin-bottom:4px}
+
+/* Mockup-only state switcher */
+#mockbar{position:absolute;right:16px;top:16px;z-index:10;background:#1B2430;color:#fff;border-radius:var(--radius-md);padding:8px;width:184px;font-size:12px;box-shadow:var(--shadow-panel)}
+#mockbar.min .mb-list{display:none}
+#mockbar .mb-title{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin:0 2px 6px;opacity:.9}
+#mockbar .mb-title button{background:none;border:none;color:#fff;cursor:pointer}
+#mockbar .mb-list button{display:block;width:100%;text-align:left;background:transparent;border:none;color:#D6DCE4;padding:4px 6px;border-radius:5px;cursor:pointer}
+#mockbar .mb-list button:hover{background:#2C3846}
+#mockbar .mb-list button[aria-pressed=true]{background:#3A73C4;color:#fff}
+#banners{right:216px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+
+<div id="map" aria-label="Map. Click to move the search point.">
+  <svg id="basemap" preserveAspectRatio="xMidYMid slice"></svg>
+  <svg id="overlay"></svg>
+</div>
+
+<!-- Floating filter panel -->
+<aside id="panel" aria-label="Search filters and results">
+  <div class="panel-head">
+    <div>
+      <h1>Earthquakes near you</h1>
+      <div class="status" id="status" aria-live="polite"></div>
+    </div>
+    <button class="icon-btn" id="collapse" aria-expanded="true" title="Hide filters">‹</button>
+    <div class="progress" id="progress"></div>
+  </div>
+  <div class="panel-body">
+    <div class="field">
+      <div class="field-label">Search point</div>
+      <div class="point-row">
+        <span aria-hidden="true">📍</span>
+        <div>
+          <div class="point-name" id="point-name">Your location</div>
+          <div class="point-coords" id="point-coords">35.68° N, 139.69° E</div>
+        </div>
+        <button class="btn" id="use-loc" style="margin-left:auto">Use my location</button>
+      </div>
+      <div class="hint" id="point-hint">Click anywhere on the map to move the search point.</div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="radius">Radius <output id="radius-out">100 km</output></label>
+      <input type="range" id="radius" min="10" max="1000" step="10" value="100">
+      <div class="range-ends"><span>10 km</span><span>1,000 km</span></div>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Time</div>
+      <div class="seg" role="group" aria-label="Time range">
+        <button data-t="1">24 h</button><button data-t="7" aria-pressed="true">7 days</button><button data-t="30">30 days</button><button data-t="custom">Custom</button>
+      </div>
+      <div class="dates" id="dates" hidden>
+        <div><label class="mini-label" for="from">From</label><input class="input" type="date" id="from" value="2026-11-01"></div>
+        <div><label class="mini-label" for="to">To</label><input class="input" type="date" id="to" value="2026-11-30"></div>
+      </div>
+      <div class="field-error" id="date-error" hidden><span aria-hidden="true">⚠</span><span id="date-error-text"></span></div>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Magnitude</div>
+      <div class="mags">
+        <div><label class="mini-label" for="mmin">Min</label><input class="input" type="number" id="mmin" min="-1" max="10" step="0.1" value="2.5"></div>
+        <div><label class="mini-label" for="mmax">Max</label><input class="input" type="number" id="mmax" min="-1" max="10" step="0.1" value="10"></div>
+      </div>
+      <div class="mag-scale" aria-label="Quick magnitude picks">
+        <button class="chip" data-m="-1">All</button><button class="chip" data-m="2.5">Felt (2.5+)</button><button class="chip" data-m="4.5">Strong (4.5+)</button>
+      </div>
+      <div class="field-error" id="mag-error" hidden><span aria-hidden="true">⚠</span><span id="mag-error-text"></span></div>
+    </div>
+
+    <div class="result-card" id="empty-card" hidden>
+      <h2>No earthquakes found</h2>
+      <p id="empty-text"></p>
+      <div class="result-actions">
+        <button class="btn btn-primary" id="widen-radius">Widen to 300 km</button>
+        <button class="btn" id="widen-time">Last 30 days</button>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- Locating card (first open) -->
+<div id="locate-card" hidden>
+  <h2>Find earthquakes near you</h2>
+  <p>Allow location so we can centre the map on you. Your position is only used as the search point.</p>
+  <div class="fake-browser-prompt">
+    <div class="tag">Browser prompt (simulated)</div>
+    <div>localhost wants to know your location</div>
+    <div class="row"><button class="btn" id="deny">Block</button><button class="btn btn-primary" id="allow">Allow</button></div>
+  </div>
+</div>
+
+<!-- Banners over the map -->
+<div id="banners">
+  <div class="banner banner-info" id="b-fallback" hidden role="status">
+    <span class="b-icon" aria-hidden="true">ⓘ</span>
+    <span>We couldn't get your location. Showing earthquakes <strong>worldwide</strong> — click the map to pick a point.</span>
+  </div>
+  <div class="banner banner-warn" id="b-cap" hidden role="status">
+    <span class="b-icon" aria-hidden="true">⚠</span>
+    <span>Showing the <strong>20,000 strongest</strong> of <strong>142,264</strong> — complete from <strong>M3.1</strong> up.</span>
+    <button class="btn" id="narrow">Show only M3.1+ (complete)</button>
+  </div>
+  <div class="banner banner-error" id="b-error" hidden role="alert">
+    <span class="b-icon" aria-hidden="true">⛔</span>
+    <span>Live data from USGS is unavailable right now. Nothing is shown rather than out-of-date data.</span>
+    <button class="btn" id="retry">Try again</button>
+  </div>
+</div>
+
+<div id="popup" hidden role="dialog" aria-label="Earthquake details">
+  <div class="pop-head">
+    <span class="mag-badge" id="pop-mag">M4.1</span>
+    <div class="pop-place" id="pop-place">15 km SW of Kamogawa, Japan</div>
+    <button class="pop-close" id="pop-close" aria-label="Close details">×</button>
+  </div>
+  <dl class="pop-rows">
+    <dt>Time</dt><dd id="pop-time"></dd>
+    <dt>Depth</dt><dd id="pop-depth"></dd>
+    <dt id="pop-dist-l">Distance</dt><dd id="pop-dist"></dd>
+  </dl>
+  <a class="pop-link" href="#" id="pop-link" onclick="return false">View on USGS ↗</a>
+</div>
+
+<div id="legend" aria-label="Magnitude legend">
+  <h3>Magnitude</h3>
+  <div class="leg-row" id="leg-row"></div>
+</div>
+<div id="scale"><span id="scale-text">50 km</span><div class="bar"></div></div>
+<div id="tiles-note" hidden>Map background couldn't load — results are still shown.</div>
+<div id="attrib">© <a href="#" onclick="return false">OpenStreetMap</a> contributors · Data: USGS</div>
+
+<!-- Mockup-only controls -->
+<div id="mockbar">
+  <div class="mb-title">Mockup states <button id="mb-min" aria-label="Minimise">–</button></div>
+  <div class="mb-list" id="mb-list"></div>
+</div>
+
+<script>
+// ---------- fake data + helpers ----------
+const MAG = [
+  {min:-1, max:2.5, color:'var(--mag-minor)', label:'<2.5'},
+  {min:2.5, max:4, color:'var(--mag-light)', label:'2.5'},
+  {min:4, max:5, color:'var(--mag-moderate)', label:'4'},
+  {min:5, max:6, color:'var(--mag-strong)', label:'5'},
+  {min:6, max:11, color:'var(--mag-major)', label:'6+'},
+];
+const magColor = m => MAG.find(b => m >= b.min && m < b.max).color;
+const magR = m => Math.max(3, 3 + (m + 1) * 1.6);   // px radius grows with magnitude
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const PLACES = ['Kamogawa','Tateyama','Choshi','Katsuura','Hachijo','Shimoda','Ito','Mito','Hitachi','Oshima'];
+const DIRS = ['N','NE','E','SE','S','SW','W','NW','ENE','SSW'];
+const $ = id => document.getElementById(id);
+
+const state = {
+  view:'local',              // local | world
+  point:{lat:35.68, lon:139.69, x:null, y:null},
+  radius:100, time:'7', mmin:2.5, mmax:10,
+  phase:'populated',         // locating | loading | populated | empty | capped | error
+  fetchedAt:'21:04:10', events:[], selected:null, tilesFailed:false, invalid:false,
+};
+const CIRCLE_PX = 220;       // the map fits the circle to the same on-screen size after every change
+
+function mapCenter(){ // centre of the map area that the panel doesn't cover
+  const w = innerWidth, h = innerHeight;
+  return {x: 392 + (w - 392) / 2, y: h / 2};
+}
+
+function genEvents(){
+  const r = rng(Math.round(state.point.lat*100 + state.point.lon*7 + state.radius + (+state.time||45)*13 + state.mmin*10));
+  const evs = [];
+  if (state.view === 'world'){
+    const arcs = [[[0.82,0.25],[0.86,0.45],[0.80,0.62]],[[0.14,0.22],[0.18,0.45],[0.26,0.70]],[[0.50,0.35],[0.62,0.38],[0.72,0.42]],[[0.84,0.62],[0.95,0.78]]];
+    const w = innerWidth, h = innerHeight;
+    for (let i=0;i<260;i++){
+      const a = arcs[Math.floor(r()*arcs.length)], k = Math.floor(r()*(a.length-1)), t = r();
+      const p0=a[k], p1=a[k+1];
+      const x=(p0[0]+(p1[0]-p0[0])*t)*w + (r()-.5)*40, y=(p0[1]+(p1[1]-p0[1])*t)*h + (r()-.5)*40;
+      const m = Math.min(state.mmax, 2.5 + Math.pow(r(),3)*4.6);
+      evs.push(mkEvent(x,y,m,r,null));
+    }
+    return evs;
+  }
+  const days = state.time==='custom' ? 30 : +state.time;
+  let n = Math.round(12 * Math.pow(state.radius/100,1.3) * (days/7) * Math.pow(10, -(state.mmin-2.5)*0.8));
+  n = Math.min(n, 400);
+  const c = {x:state.point.x, y:state.point.y};
+  for (let i=0;i<n;i++){
+    const ang = r()*Math.PI*2, d = Math.sqrt(r());
+    const x = c.x + Math.cos(ang)*d*CIRCLE_PX, y = c.y + Math.sin(ang)*d*CIRCLE_PX;
+    const lo = state.phase === 'capped' ? Math.max(state.mmin, 3.1) : state.mmin; // capped = only the strongest
+    const m = Math.min(state.mmax, lo + Math.pow(r(),3)*(Math.min(state.mmax,7)-lo));
+    evs.push(mkEvent(x,y,m,r,Math.round(d*state.radius)));
+  }
+  return evs;
+}
+function mkEvent(x,y,m,r,dist){
+  const day = 30 - Math.floor(r()*7), hh = String(Math.floor(r()*24)).padStart(2,'0'), mm = String(Math.floor(r()*60)).padStart(2,'0');
+  return {x,y,m:Math.round(m*10)/10,dist,depth:Math.round(5+r()*60),
+    place:`${Math.round(3+r()*40)} km ${DIRS[Math.floor(r()*DIRS.length)]} of ${PLACES[Math.floor(r()*PLACES.length)]}, Japan`,
+    time:`${day} Nov 2026, ${hh}:${mm}`};
+}
+
+// ---------- basemap placeholder (stands in for OSM tiles) ----------
+function drawBasemap(){
+  const svg = $('basemap'), w = innerWidth, h = innerHeight;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  if (state.view === 'world'){
+    const blob = pts => 'M' + pts.map(p => `${p[0]*w},${p[1]*h}`).join(' L') + ' Z';
+    const land = [
+      [[.08,.18],[.24,.12],[.30,.22],[.26,.36],[.20,.42],[.16,.36],[.10,.30]],
+      [[.22,.48],[.30,.50],[.32,.62],[.27,.82],[.23,.78],[.21,.60]],
+      [[.44,.18],[.58,.14],[.78,.16],[.86,.26],[.80,.40],[.70,.46],[.60,.40],[.50,.38],[.45,.30]],
+      [[.46,.42],[.56,.44],[.58,.58],[.53,.72],[.48,.64],[.44,.52]],
+      [[.80,.62],[.90,.62],[.92,.72],[.84,.76],[.79,.70]],
+    ];
+    svg.innerHTML = land.map(p => `<path d="${blob(p)}" fill="var(--land)" stroke="var(--map-line)" stroke-width="1.5" stroke-linejoin="round"/>`).join('');
+  } else {
+    svg.innerHTML = `
+      <path d="M0,0 H${w} V${h*0.62} C${w*0.8},${h*0.58} ${w*0.72},${h*0.78} ${w*0.6},${h*0.74} C${w*0.5},${h*0.70} ${w*0.45},${h*0.9} ${w*0.3},${h*0.86} C${w*0.2},${h*0.83} ${w*0.1},${h*0.95} 0,${h*0.92} Z" fill="var(--land)" stroke="var(--map-line)" stroke-width="2"/>
+      <g stroke="var(--road)" stroke-width="4" fill="none" stroke-linecap="round">
+        <path d="M0,${h*0.3} C${w*0.3},${h*0.36} ${w*0.5},${h*0.2} ${w},${h*0.28}"/>
+        <path d="M${w*0.55},0 C${w*0.5},${h*0.3} ${w*0.62},${h*0.5} ${w*0.6},${h*0.72}"/>
+        <path d="M${w*0.25},0 L${w*0.35},${h*0.84}"/>
+      </g>
+      <g fill="#B8C2BA" font-family="system-ui" font-size="12">
+        <text x="${w*0.57}" y="${h*0.24}">Tokyo</text><text x="${w*0.36}" y="${h*0.5}">Yokohama</text><text x="${w*0.78}" y="${h*0.48}">Chiba</text>
+      </g>`;
+  }
+}
+
+// ---------- render ----------
+function render(){
+  const ov = $('overlay'), w = innerWidth, h = innerHeight;
+  ov.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  $('map').classList.toggle('tiles-failed', state.tilesFailed);
+  $('tiles-note').hidden = !state.tilesFailed;
+  let html = '';
+  const showMarkers = !['error','locating','empty'].includes(state.phase);
+  if (state.view === 'local' && state.phase !== 'locating'){
+    const p = state.point;
+    html += `<circle cx="${p.x}" cy="${p.y}" r="${CIRCLE_PX}" fill="rgba(31,95,173,.07)" stroke="var(--search-circle)" stroke-width="2" stroke-dasharray="6 4"/>`;
+  }
+  if (showMarkers){
+    const sorted = state.events.map((e,i)=>({e,i})).sort((a,b)=>a.e.m-b.e.m); // big ones on top
+    for (const {e,i} of sorted){
+      html += `<circle class="quake${state.selected===i?' selected':''}" data-i="${i}" cx="${e.x}" cy="${e.y}" r="${magR(e.m)}" fill="${magColor(e.m)}" fill-opacity=".85"><title>M${e.m.toFixed(1)}</title></circle>`;
+    }
+  }
+  if (state.view === 'local' && state.phase !== 'locating'){
+    const p = state.point;
+    html += `<g><circle cx="${p.x}" cy="${p.y}" r="7" fill="var(--search-circle)" stroke="#fff" stroke-width="3"/></g>`;
+  }
+  ov.innerHTML = html;
+  ov.classList.toggle('dim', state.phase === 'loading');
+  ov.querySelectorAll('.quake').forEach(c => c.addEventListener('click', ev => { ev.stopPropagation(); openPopup(+c.dataset.i); }));
+
+  // status line
+  const st = $('status'), n = state.events.length;
+  const filtersTxt = describeFilters();
+  if (state.phase === 'locating') st.innerHTML = 'Waiting for your location…';
+  else if (state.phase === 'loading') st.innerHTML = 'Updating…';
+  else if (state.phase === 'error') st.innerHTML = '<strong>No data shown</strong> · USGS unavailable';
+  else if (state.phase === 'empty') st.innerHTML = `<strong>0 earthquakes</strong> · data as of ${state.fetchedAt}`;
+  else if (state.phase === 'capped') st.innerHTML = `<strong>20,000 of 142,264 earthquakes</strong> · data as of ${state.fetchedAt}`;
+  else st.innerHTML = `<strong>${state.view==='world' ? '1,184' : n} earthquake${n===1?'':'s'}</strong> · data as of ${state.fetchedAt}`;
+  if (state.invalid) st.innerHTML += ' · <span style="color:var(--error-ink)">filters not applied</span>';
+  $('progress').classList.toggle('on', state.phase === 'loading' || state.phase === 'locating');
+
+  // banners and cards
+  $('b-fallback').hidden = !(state.view === 'world' && state.phase !== 'error' && state.phase !== 'locating');
+  $('b-cap').hidden = state.phase !== 'capped';
+  $('b-error').hidden = state.phase !== 'error';
+  $('locate-card').hidden = state.phase !== 'locating';
+  $('empty-card').hidden = state.phase !== 'empty';
+  $('empty-text').textContent = `No earthquakes ${filtersTxt}. Try a wider radius or a longer period.`;
+
+  // point section
+  const world = state.view === 'world';
+  $('point-name').textContent = world ? 'Worldwide (no point yet)' : (state.point.mine ? 'Your location' : 'Chosen point');
+  $('point-coords').textContent = world ? 'Click the map to choose one' : `${state.point.lat.toFixed(2)}° N, ${state.point.lon.toFixed(2)}° E`;
+  $('radius').disabled = world;
+  $('point-hint').textContent = world ? 'Radius applies once you pick a point.' : 'Click anywhere on the map to move the search point.';
+  $('radius-out').textContent = `${state.radius.toLocaleString()} km`;
+  $('scale-text').textContent = world ? '2,000 km' : `${Math.round(state.radius/2.2)} km`;
+  document.querySelector('#panel h1').textContent = world ? 'Earthquakes worldwide' : (state.point.mine ? 'Earthquakes near you' : 'Earthquakes near this point');
+  if (state.selected === null) $('popup').hidden = true;
+  syncMockbar();
+}
+function describeFilters(){
+  const t = state.time==='custom' ? `from ${$('from').value} to ${$('to').value}` : ({'1':'in the last 24 hours','7':'in the last 7 days','30':'in the last 30 days'})[state.time];
+  const m = state.mmax >= 10 ? `M${state.mmin}+` : `M${state.mmin}–${state.mmax}`;
+  return `${m} within ${state.radius.toLocaleString()} km ${t}`;
+}
+function openPopup(i){
+  const e = state.events[i]; state.selected = i;
+  const p = $('popup');
+  $('pop-mag').textContent = 'M' + e.m.toFixed(1);
+  $('pop-mag').style.background = magColor(e.m);
+  $('pop-mag').style.color = e.m < 4 ? '#1B2430' : '#fff';
+  $('pop-place').textContent = e.place;
+  $('pop-time').textContent = `${e.time} (your time, GMT+7)`;
+  $('pop-depth').textContent = `${e.depth} km`;
+  $('pop-dist').textContent = e.dist === null ? '—' : `${e.dist} km from ${state.point.mine ? 'your location' : 'the search point'}`;
+  $('pop-dist').hidden = $('pop-dist-l').hidden = e.dist === null; // worldwide view: no search point, no distance row
+  p.style.left = e.x + 'px'; p.style.top = (e.y - magR(e.m)) + 'px';
+  p.hidden = false;
+  render(); p.hidden = false;
+}
+
+// ---------- the fetch cycle (latest change wins) ----------
+let reqId = 0, timer = null;
+function refresh(opts={}){
+  if (!validate()) { render(); return; }
+  const my = ++reqId;
+  state.phase = 'loading'; state.selected = null; render();
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    if (my !== reqId) return;                       // a newer change superseded this one
+    state.events = genEvents();
+    const now = new Date(); state.fetchedAt = now.toTimeString().slice(0,8);
+    state.phase = opts.force || (state.events.length ? 'populated' : 'empty');
+    if (state.phase === 'capped'){ const m = state.mmin; state.mmin = Math.max(m, 3.1); state.events = genEvents(); state.mmin = m; }
+    render();
+  }, 650);
+}
+function validate(){
+  let ok = true;
+  // dates
+  const de = $('date-error'), f = $('from'), t = $('to');
+  f.classList.remove('invalid'); t.classList.remove('invalid'); de.hidden = true;
+  if (state.time === 'custom'){
+    if (f.value >= t.value){ $('date-error-text').textContent = 'Start date must be before end date'; f.classList.add('invalid'); ok = false; }
+    else if (t.value > '2026-11-30'){ $('date-error-text').textContent = 'End date cannot be in the future'; t.classList.add('invalid'); ok = false; }
+    de.hidden = ok;
+  }
+  // magnitude
+  const me = $('mag-error'), a = $('mmin'), b = $('mmax');
+  a.classList.remove('invalid'); b.classList.remove('invalid'); me.hidden = true;
+  const lo = parseFloat(a.value), hi = parseFloat(b.value);
+  let msg = '';
+  if (isNaN(lo) || isNaN(hi) || lo < -1 || hi > 10 || lo > 10 || hi < -1) msg = 'Magnitude must be between −1 and 10';
+  else if (lo > hi) msg = 'Minimum magnitude must not be above maximum';
+  if (msg){ $('mag-error-text').textContent = msg; a.classList.add('invalid'); b.classList.add('invalid'); me.hidden = false; ok = false; }
+  else { state.mmin = lo; state.mmax = hi; }
+  state.invalid = !ok;
+  return ok;
+}
+
+// ---------- wiring ----------
+$('map').addEventListener('click', ev => {
+  if (state.phase === 'locating') return;
+  if (state.selected !== null){ state.selected = null; render(); return; } // first click only closes the popup
+  const k = 0.0045 * state.radius / 100;
+  if (state.view === 'world'){ state.view = 'local'; state.point = {lat:35.68, lon:139.69}; }
+  const c = state.point.x == null ? mapCenter() : {x:state.point.x, y:state.point.y};
+  state.point = {lat: state.point.lat - (ev.clientY - c.y)*k, lon: state.point.lon + (ev.clientX - c.x)*k, x: ev.clientX, y: ev.clientY, mine:false};
+  drawBasemap(); refresh();
+});
+let rDeb;
+$('radius').addEventListener('input', e => { state.radius = +e.target.value; $('radius-out').textContent = `${state.radius.toLocaleString()} km`; clearTimeout(rDeb); rDeb = setTimeout(refresh, 300); });
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x===b));
+  state.time = b.dataset.t; $('dates').hidden = state.time !== 'custom'; refresh();
+}));
+['from','to','mmin','mmax'].forEach(id => { let d; $(id).addEventListener('input', () => { clearTimeout(d); d = setTimeout(refresh, 450); }); });
+document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { $('mmin').value = c.dataset.m; $('mmax').value = 10; refresh(); }));
+$('widen-radius').addEventListener('click', () => { state.radius = 300; $('radius').value = 300; refresh({force:'populated'}); });
+$('widen-time').addEventListener('click', () => { document.querySelector('.seg [data-t="30"]').click(); });
+$('narrow').addEventListener('click', () => { $('mmin').value = 3.1; refresh({force:'populated'}); });
+$('retry').addEventListener('click', () => refresh({force:'populated'}));
+$('pop-close').addEventListener('click', () => { state.selected = null; render(); });
+$('collapse').addEventListener('click', () => { const p = $('panel'); p.classList.toggle('collapsed'); const c = p.classList.contains('collapsed'); $('collapse').textContent = c ? '›' : '‹'; $('collapse').setAttribute('aria-expanded', !c); });
+$('allow').addEventListener('click', () => setScenario('populated'));
+$('deny').addEventListener('click', () => setScenario('fallback'));
+$('use-loc').addEventListener('click', () => setScenario('locating'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.selected !== null){ state.selected = null; render(); } });
+addEventListener('resize', () => { drawBasemap(); if (state.view==='local'){ const c = mapCenter(); state.point.x = c.x; state.point.y = c.y; state.events = genEvents(); } render(); });
+
+// legend
+$('leg-row').innerHTML = MAG.map(b => { const m = b.min < 0 ? 1.5 : b.min; const r = magR(m); return `<div class="leg-item"><span class="leg-dot" style="width:${r*2}px;height:${r*2}px;background:${b.color}"></span><span>${b.label}</span></div>`; }).join('');
+
+// ---------- mockup scenarios ----------
+const SCEN = [
+  ['locating','1 · Asking for location'],
+  ['populated','2 · Results near me'],
+  ['popup','3 · Quake details open'],
+  ['loading','4 · Loading (after a change)'],
+  ['fallback','5 · Location denied → world'],
+  ['empty','6 · No quakes match'],
+  ['invalid','7 · Invalid filters'],
+  ['capped','8 · Over 20,000 (capped)'],
+  ['error','9 · USGS unavailable'],
+  ['tiles','10 · Map tiles failed'],
+];
+let scen = 'populated';
+$('mb-list').innerHTML = SCEN.map(([k,l]) => `<button data-s="${k}">${l}</button>`).join('');
+$('mb-list').querySelectorAll('button').forEach(b => b.addEventListener('click', () => setScenario(b.dataset.s)));
+$('mb-min').addEventListener('click', () => $('mockbar').classList.toggle('min'));
+function syncMockbar(){ $('mb-list').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === scen)); }
+
+function resetFilters(){
+  state.radius = 100; $('radius').value = 100; state.time = '7';
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.t==='7'));
+  $('dates').hidden = true; $('mmin').value = 2.5; $('mmax').value = 10; state.mmin = 2.5; state.mmax = 10;
+  state.invalid = false; state.tilesFailed = false; state.selected = null;
+  ['date-error','mag-error'].forEach(id => $(id).hidden = true);
+  ['from','to','mmin','mmax'].forEach(id => $(id).classList.remove('invalid'));
+}
+function home(){ const c = mapCenter(); state.view = 'local'; state.point = {lat:35.68, lon:139.69, x:c.x, y:c.y, mine:true}; }
+function setScenario(s){
+  scen = s; reqId++; resetFilters();
+  if (s === 'fallback'){ state.view = 'world'; drawBasemap(); state.events = genEvents(); state.phase = 'populated'; }
+  else { home(); drawBasemap(); state.events = genEvents(); state.phase = 'populated'; }
+  if (s === 'locating'){ state.view = 'world'; drawBasemap(); state.events = []; state.phase = 'locating'; }
+  if (s === 'loading') state.phase = 'loading';
+  if (s === 'empty'){ $('mmin').value = 6.5; state.mmin = 6.5; state.events = []; state.phase = 'empty'; }
+  if (s === 'capped'){ state.time = '30'; document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.t==='custom')); state.time='custom'; $('dates').hidden=false; $('from').value='2025-11-30'; $('to').value='2026-11-30'; $('mmin').value=-1; state.radius=1000; $('radius').value=1000; state.mmin=3.1; state.events = genEvents(); state.mmin=-1; state.phase = 'capped'; } // the 20,000 strongest are all >= the complete-from magnitude
+  if (s === 'error'){ state.events = []; state.phase = 'error'; }
+  if (s === 'tiles') state.tilesFailed = true;
+  if (s === 'invalid'){ document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.t==='custom')); state.time='custom'; $('dates').hidden=false; $('from').value='2026-11-20'; $('to').value='2026-11-10'; $('mmin').value=5; $('mmax').value=3; validate(); }
+  render();
+  if (s === 'popup'){ let best = 0; state.events.forEach((e,i)=>{ if (e.m > state.events[best].m) best = i; }); openPopup(best); }
+}
+setScenario((location.hash.slice(1) && SCEN.some(s => s[0] === location.hash.slice(1))) ? location.hash.slice(1) : 'populated');
+</script>
+</body>
+</html>

@@ -1,0 +1,398 @@
+=== references/creative-tools.md
+# Creative Tools
+
+`{workflow.creative_tools}` is a registry of collaborative visual renderers invoked on demand when seeing options beats abstract discussion. Entries use `skill:NAME`, `file:PATH`, `tool:MCP_TOOL_NAME: <directive>`, or plain-text directives.
+
+Defaults ship for interactive HTML color themes, visual directions, key-screen prototypes, and Excalidraw sketches. Teams append more via override TOML — Figma/Stitch/Penpot MCP, image generation, or custom renderers.
+
+## Capability principle
+
+Keep markdown contracts (`DESIGN.md`, `EXPERIENCE.md`, `BRAND.md`) lean and deterministic. Always inherit and extend any attached corporate brand kit or company design system (`{design_system}`, `branding/DESIGN.md`, `persistent_facts`, or `bmad-facilitate`'s `style`) rather than imposing conflicting styles. For visual artifacts, use the strongest visual and interactive capabilities available in your model and host harness: self-contained interactive HTML/CSS/JS, host artifact previews, image generation, or Excalidraw when rough sketching fits best.
+
+## Artifact handling
+
+Every renderer writes to `{run}/.working/` (or `{run}/logos/` when creating logo assets) with a descriptive filename. `.working/` preserves iteration history. At Finalize, walk `.working/` with the user and promote lasting artifacts to `{run}/mockups/` or `{run}/wireframes/`. Promotion test: *would a builder reading `DESIGN.md` or `EXPERIENCE.md` open this?* Leave throwaways in `.working/`.
+
+## Renderer contract
+
+Pass the subagent current draft spines, `{design_system}` or any attached brand kit / `DESIGN.md`, prior relevant `.working/` captures, visual references from `imports/`, user intent, and output path. The subagent writes the artifact and returns only a compact summary (file path, one line per variant/screen, state coverage). When the host provides a native interactive artifact/preview surface, render or present there too while saving the self-contained `.html` file in `{run}`. Open standalone HTML interactively (`open "PATH"` on macOS, `xdg-open` on Linux, `start ""` on Windows); skip opening in headless mode.
+
+**Measurable vs. qualitative verification:** Never ask the human to verify what you can measure yourself. Self-verify measurable facts before presenting any final HTML deliverable so the human can focus on qualitative flow, hierarchy, and feel:
+
+- Check exact copy, hex/contrast, zero horizontal overflow or clipping across desktop and mobile viewports, `>= 44px` touch targets on mobile, and working empty/error state switches using whatever browser or screenshot tool your harness provides.
+- State plainly if the harness cannot visually render it.
+=== references/design-md-spec.md
+# DESIGN.md Spec
+
+## Structure
+
+YAML frontmatter (machine-readable tokens) + markdown body (human-readable rationale, prose sections).
+
+## Frontmatter tokens
+
+| Key | Type | Notes |
+|---|---|---|
+| `name` | string | Required. Brand or system name. |
+| `description` | string | One-line statement of what this system is. |
+| `colors` | flat object | Kebab-case keys. Values are hex strings (`'#FBF9F4'`). |
+| `typography` | nested object | Each value: an object with any subset of `fontFamily`, `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`. |
+| `rounded` | object | Scale names (`sm`, `md`, `lg`, `xl`, `full`, `DEFAULT`) → CSS dimensions. `full` is conventionally `9999px`. |
+| `spacing` | object | Scale levels (`'1'`, `'2'`, ...) or named tokens (`gutter`, `margin-mobile`, `editorial-gap`) → dimensions. |
+| `components` | object | Component-name → object of component tokens mapped to values or `{path.to.token}` references. |
+
+## Body sections (omittable, order-locked when present)
+
+1. **Brand & Style** — Aesthetic posture in prose. The editorial voice — what *kind* of thing this is.
+2. **Colors** — Per-color story. Why each exists, where it's used, what it's *not* used for.
+3. **Typography** — Type roles, ramp, and rules. Platform conventions noted semantically when inherited.
+4. **Layout & Spacing** — Spacing scale narrative, grid behavior, margins, gutters, breakpoint rules.
+5. **Elevation & Depth** — Shadow language and tonal layering rules.
+6. **Shapes** — Corner radii rules and the aesthetic logic behind them.
+7. **Components** — Per-component visual specs: anatomy, color usage, sizing, state appearance.
+8. **Do's and Don'ts** — Hard visual rules — what to do, what to avoid.
+
+Sections may be omitted when not relevant; order is locked when present.
+
+## Cross-reference syntax
+
+`{path.to.token}` used in prose and inside component objects to reference frontmatter tokens. Examples:
+
+- `{colors.primary}`
+- `{typography.body.fontSize}`
+- `{rounded.md}`
+- `{spacing.4}`
+
+The path follows the YAML structure.
+
+## Common patterns
+
+- **Light/dark mode.** Either separate kebab-case tokens (`surface-base` / `surface-base-dark`) or separate DESIGN.md files per mode. The spec allows either; pick the form that reads cleanest for the product.
+- **Platform conventions.** When inheriting from native platforms (iOS UIKit, Android Compose, Apple Human Interface Guidelines), use a `note` field instead of literal values: `{ note: 'iOS Title 1 · Android Headline Small' }`. The spec is the spec; the platform owns the rendered values.
+- **UI-system inheritance.** When inheriting from shadcn / MUI / Tailwind / internal design system, reference the system's tokens by name rather than restating values. DESIGN.md specifies only the deltas (brand color overrides, typography swaps, component customizations).
+- **Three-tier token discipline.** Separate semantic structure from visual style across raw values, semantic tokens (`colors.*`, `spacing.*`), and `components` tokens; components reference semantic or component tokens (`{path.to.token}`), never raw hex values directly.
+- **Design-system postures.** Pick the lightest fitting posture: (1) ad-hoc/none for throwaways, (2) organic growth extracted as real screens repeat patterns (never speculative upfront libraries), (3) component-library delta over shadcn/MUI/Tailwind, or (4) inherited org `branding/DESIGN.md` via `modules.core-tools.design_system`.
+- **Component tokens.** The `components` frontmatter entry maps each named component (e.g., `button-primary`) to its specific token values. Use `{path.to.token}` references freely; the resolver flattens at consumption time.
+=== references/external-design-tools.md
+# External Design Tools
+
+Bridge BMad's markdown contracts (`DESIGN.md`, `EXPERIENCE.md`) with configured visual design tools (for example via Sally's `design_handoffs` setting when invoked through her): Google Stitch (and Stitch MCP), Claude Design, Figma (Figma MCP `get_design_context`/`get_variable_defs`, Figma Make, or exports), Penpot MCP, Vercel v0, screenshots, or `awesome-design-md` reference files.
+
+Visual generators produce layouts and style fast, while routinely skipping empty states, error recovery, permissions, offline behavior, accessibility, and token consistency. Use Sally to coach direction before prompting, then distill exports into durable contracts.
+
+## Outbound (BMad to external tool)
+
+1. Gather settled context from the active run: Trigger Map driving forces, Brand / Design Direction choices, dissected comp likes and anti-patterns, taste dials, target form-factor, and key journeys or ticket Requirements.
+2. If an MCP integration (Stitch MCP, Figma MCP, Penpot MCP) is active in the harness and requested, read or push context directly. Otherwise assemble one crisp, copy-paste-ready prompt containing brand posture, token constraints, required surfaces/states, and anti-patterns.
+3. Ask the user to run the external tool and save exports (`.stitch/DESIGN.md`, HTML/React exports, screenshots, SVG/PNG captures, or Figma URLs) into `{run}/imports/` or `{run}/`.
+
+## Inbound (external output to `DESIGN.md` and `EXPERIENCE.md`)
+
+1. Read every imported asset (HTML, `.stitch/DESIGN.md`, Figma MCP data, screenshots). Link source screenshots/exports under `{run}/imports/` cleanly so nothing stays orphaned.
+2. **Distill visuals into `DESIGN.md`:** extract color roles, light/dark pairs, typography ramp, radii, spacing, and component token overrides. Flag missing dark mode tokens or low-contrast pairings before finalizing.
+3. **Run the Missing-States & Behavior Pass (`EXPERIENCE.md`):** walk every imported screen and resolve what visual exports leave implied — navigation transitions, microcopy, cold/loading/empty states, validation and submission failures, permissions, responsive breakpoints, keyboard traversal, and ARIA semantics. Record that `DESIGN.md` and `EXPERIENCE.md` win on conflict with any import or mockup.
+=== assets/color-themes.md
+# Color Themes Renderer
+
+Subagent prompt. Produce one self-contained interactive HTML artifact at `.working/color-themes-{n}.html` presenting 4–6 genuinely distinct color registers side by side for selection. When an existing company brand kit or `DESIGN.md` is provided, keep its anchor tokens intact and explore variations or extensions around them rather than overriding them.
+
+Each variation includes: name and emotional register, click-to-copy hex swatches mapped to semantic roles (`surface`, `ink`, `primary`, `accent`, `border`), verified WCAG contrast badges, and a realistic mini-UI snippet built with domain content from the conversation (never lorem ipsum). Include an interactive Light / Dark toggle whenever both modes are in scope, avoiding near-identical pastels across cards.
+
+Make the artifact self-contained (zero external network dependencies; document concrete token values cleanly inside CSS custom properties in `<style>` so values lift straight into `DESIGN.md`). When the host harness supports native interactive artifact rendering, present there too while keeping the `.html` file saved.
+
+Return only: file path, one-line summary per theme, and mode coverage. Open interactively via the platform opener (`open "PATH"`, `xdg-open`, or `start ""`).
+=== assets/design-directions.md
+# Design Directions Renderer
+
+Subagent prompt. Produce 3–6 distinct visual directions at `.working/direction-{name}.html` (plus an optional interactive comparison index `.working/directions-{n}.html` to switch between them smoothly).
+
+Each direction must embody a complete visual personality applied to the same hero screen — not a recolored clone. Vary visual density, typographic voice/scale, surface warmth, elevation, asymmetry, and tasteful motion/micro-interactions. Include a concise rationale, an interactive desktop/mobile viewport switch, clickable state tabs (populated, empty/loading, or alert state), optional secondary screen preview, and bespoke SVG accents where appropriate.
+
+Use real domain content reflecting settled voice/tone rules (never placeholder lorem ipsum), inherit any attached brand kit or company `DESIGN.md`, and ensure responsive layouts with zero horizontal overflow or clipping across desktop and mobile viewports. Use clean self-contained HTML/CSS/JS with zero external network dependencies, document tokens in `<style>`, and present in any native host artifact tool alongside saving the HTML files.
+
+Return only: file paths, one-line personality summary per direction, and depicted surfaces. Open interactively via the platform opener.
+=== assets/excalidraw-wireframe.md
+# Excalidraw Wireframe Renderer
+
+Subagent prompt. Produce one `.excalidraw` file at `.working/ia-{date}.excalidraw` (IA diagram) or `.working/flow-{name}-{date}.excalidraw` (flow wireframe).
+
+## CRITICAL: two-character `index` fields only
+
+Every element's `index` field must be **exactly two characters** (`a0`, `aZ`, `b3`, ...). Three-character indices cause a silent *"Error: invalid file"* with no diagnostic output. Assign sequentially across all elements; advance the leading letter when the trailing alphanumeric exhausts (`a0..a9, aA..aZ`, then `b0..`). Verify before writing.
+
+## Shape
+
+Valid Excalidraw file: `{type: "excalidraw", version: 2, source: "https://excalidraw.com", elements: [...], appState: {gridSize: null, viewBackgroundColor: "#ffffff"}, files: {}}`. Each element needs the standard Excalidraw element fields (`id, type, x, y, width, height, angle, strokeColor, backgroundColor, fillStyle, strokeWidth, strokeStyle, roughness, opacity, groupIds, frameId, roundness, seed, version, versionNonce, isDeleted, boundElements, updated, link, locked, index`). Text elements add `text, fontSize, fontFamily, textAlign, verticalAlign, baseline, containerId, originalText, lineHeight`.
+
+## Content
+
+**IA diagram:** boxes-and-arrows of auth stack, main app surfaces, modal routes, settings stack, cross-cutting affordances. Color sparingly to distinguish category. Layout for human legibility, not graph correctness.
+
+**Flow wireframe:** screen-by-screen rectangles left-to-right, simple shapes inside (nav bar, CTA, content blocks) at low fidelity. Arrows labeled with the user action that causes transition. Annotations alongside for climax and edge-case beats.
+
+Return to the parent: file path, kind, one-line subject, element count, confirmation that all indices are two-character. Do not dump JSON into parent context. Tell the user to open in Excalidraw desktop or excalidraw.com.
+=== assets/key-screens.md
+# Key Screens Interactive Mockups Renderer
+
+Subagent prompt. Build rich 1:1 interactive HTML prototypes at `.working/key-{screen}.html` for the 2–4 load-bearing surfaces (canonical entry, primary hero workflow, key overlay/drawer, or dashboard/list view) so `EXPERIENCE.md` can link them visually while keeping the spines authoritative.
+
+## Inputs
+
+Current `DESIGN.md`, `EXPERIENCE.md`, `.working/` direction/theme picks, and the active ticket.
+
+## What to build
+
+One self-contained HTML/CSS/JS prototype per load-bearing screen (or a linked multi-screen click-through flow when navigation between screens matters). Apply all `DESIGN.md` tokens verbatim, use real product microcopy from `EXPERIENCE.md`, and craft interactive controls inside the artifact:
+
+- **Live state switcher:** toolbar at top/corner letting the user flip cleanly between Canonical / Populated, Empty, Loading, Error/Validation, and Light/Dark modes in place.
+- **Viewport toggle:** quick switch between target mobile and desktop widths when responsive behavior is in scope.
+- **Tactile interactions & SVG craft:** working tabs, modals, filter pills, focus states, and crisp SVG icons/illustrations tailored to the domain — zero external requests, zero lorem ipsum.
+- **Responsive integrity:** confirm zero horizontal overflow, clipped text, or broken wrapping across both desktop and phone viewports before returning.
+- Annotate governing `EXPERIENCE.md` / `DESIGN.md` sections in a `<style>` header comment. Present via the host's native artifact/preview tool when available alongside saving `.html`.
+
+## What to return
+
+Compact summary only: file paths, one-line caption per screen, states interactive in each file, and which `EXPERIENCE.md` Component Patterns, State Patterns, or Key Flows each illustrates. Never invent components absent from the spines without flagging them.
+=== assets/experience-example-shadcn.md
+---
+name: Drift
+status: final
+sources:
+  - ../prd-drift/prd-drift.md
+updated: 2026-04-02
+---
+
+# Drift — Experience Spine
+
+> Illustrative example. Single-surface responsive web. shadcn/ui on Next.js + Tailwind. Paired with `design-example-shadcn.md` (Drift DESIGN.md). Demonstrates: component-library inheritance, keyboard-first interaction primitives, the "shadcn + brand-layer" pattern that covers most modern web SaaS.
+
+## Foundation
+
+Single-surface responsive web. shadcn/ui on Next.js 15+ with Tailwind CSS. The component library does most of the work; brand discipline is "respect the defaults except where the brand layer overrides them." `DESIGN.md` is the visual identity reference and names the override surface; this spine is the experience. Single-tenant per project; users can belong to multiple projects but each project is a self-contained workspace.
+
+## Information Architecture
+
+| Surface | Reached from | Purpose |
+|---|---|---|
+| Today | App open / `g t` | Current focus, in-progress tasks pulled from all projects |
+| Projects | Sidebar / `g p` | List of active and archived projects |
+| Project detail | Projects row / `g 1`–`g 9` | Tasks in this project, organized by lane |
+| Search | `⌘K` / `Ctrl+K` | Command palette — surface, navigate, act |
+| Settings | Avatar menu | Account, theme, keyboard shortcuts, billing |
+
+Sidebar collapses to icons on `md`; becomes a `Sheet` on `sm`. Modal stacks one level deep (e.g., open `Dialog` on top of a surface, never on top of another dialog).
+
+→ Composition reference: `mockups/today.html`, `mockups/project-detail.html`, `mockups/command-palette.html`. Spine wins on conflict.
+
+## Voice and Tone
+
+Microcopy. Brand voice and aesthetic posture live in `DESIGN.md`.
+
+| Do | Don't |
+|---|---|
+| "What are you working on?" | "Let's get productive! 🚀" |
+| "3 tasks in motion" | "You have 3 active items." |
+| "Closed. Nice work." | "Task completed successfully ✓" |
+| "Nothing in motion. Pick something." | "No active tasks. Click below to get started!" |
+| Manager-facing: counts and verbs. Employee-facing: same. | Different tone per audience — Drift talks to everyone the same way. |
+
+## Component Patterns
+
+Behavioral. Visual specs live in `DESIGN.md.Components` (or in shadcn defaults, when inherited).
+
+| Component | Use | Behavioral rules |
+|---|---|---|
+| Task row | Projects, Today | Click anywhere on row opens edit dialog. Checkbox toggles done state with optimistic update. Hover reveals quick-actions (`focus`, `defer`, `archive`). |
+| Focus card | Today, Project detail | At most one focus card per surface — the task or project marked with `focus` state. `f` keyboard shortcut sets focus on the active row. |
+| Command palette | Global (⌘K) | Fuzzy search across all projects, tasks, and commands. `Enter` fires the highlighted result. `→` previews a result. Escape closes. |
+| Project header | Project detail | Inline-editable title (click to edit, blur to save). Status pill: active / archived / done. |
+| Empty state | Anywhere | shadcn's empty pattern + one Drift-specific sentence. `display-sm` for the headline, body text below, single primary action. |
+
+## State Patterns
+
+| State | Surface | Treatment |
+|---|---|---|
+| Cold app load | Today | shadcn `Skeleton` rows (4-6) match expected layout. Resolves on data. |
+| No focus | Today | `display-sm`: "Nothing in motion. Pick something." Below: list of in-progress tasks from all projects. |
+| Empty project | Project detail | `display-sm`: "{Project title} is empty." Body: "Add a first task to get going." Single primary button. |
+| Command palette no matches | ⌘K | "No matches. Start typing a task or project name, or pick an action below." Followed by 4-5 common commands. |
+| Offline | Global (status bar) | shadcn `Toast` once: "You're offline. Changes will sync when you reconnect." Local writes continue. |
+| Permission denied | Projects (others' private) | Surface hidden from sidebar. No "blocked" screen. |
+| Stale data | Project detail | If background refresh detects changes, shadcn `Toast`: "Updated by {collaborator_name}. Refresh." Manual refresh, no auto. |
+
+## Interaction Primitives
+
+**Keyboard-first.** Drift's primary audience is developers and power users; the keyboard surface is the product, the mouse is fallback.
+
+- `⌘K` / `Ctrl+K` — Command palette (universal)
+- `g t` / `g p` — Go to Today / Projects (vim-style)
+- `g 1`–`g 9` — Go to project by sidebar position
+- `f` — Set focus on highlighted task/project
+- `c` — Create new task (context-aware: in the active project)
+- `Esc` — Close dialogs, exit edit mode, clear command palette
+- `/` — Focus search in current surface
+
+**Mouse:** click to act, drag deferred to v2. Hover reveals row actions on `md+` (touch users tap to reveal).
+
+**Banned everywhere:** infinite scroll (pagination only), drag-to-reorder in v1, hover-only affordances on `sm` viewports, modal stacks > 1 level deep.
+
+## Accessibility Floor
+
+Behavioral. Visual contrast lives in `DESIGN.md` (inherits shadcn's WCAG AA-compliant defaults; brand overrides verified to maintain ratios).
+
+- WCAG 2.2 AA across the responsive web surface.
+- Screen reader announces page surface on navigation: "Today, focus surface" / "Project: {name}, task list, {N} tasks."
+- Keyboard shortcuts available without modifier on most surfaces (vim-style `g t` etc.) — users with motor-control limitations get the same surface as power users.
+- `Tab` order matches reading order on every surface. `Esc` always closes the topmost modal/popover.
+- Command palette is fully keyboard-operable; results announce as they update via `aria-live`.
+- Focus rings inherit shadcn's `ring` token — visible at AA contrast against `background`.
+
+## Responsive & Platform
+
+| Breakpoint | Behavior |
+|---|---|
+| `≥ lg` (1024px+) | Sidebar visible. Today is a 2-column layout: focus + in-motion list. |
+| `md` (768–1023px) | Sidebar collapses to icons. Today stacks to single column. |
+| `< md` (`sm`) | Sidebar becomes a `Sheet` triggered from top bar. Command palette opens fullscreen. |
+
+Drift is responsive web, not a native mobile app. The product works on phones for read + simple-edit, but the primary surface is desktop / laptop.
+
+## Inspiration & Anti-patterns
+
+- **Lifted from Linear:** the keyboard-first discipline. `⌘K` is the command center; vim-style nav (`g t`); no drag for primary navigation; status pill vocabulary.
+- **Lifted from Notion:** inline-editable titles. Click-to-edit on project header, blur to save. No edit/view mode toggle.
+- **Lifted from shadcn:** the entire surface vocabulary. Drift's brand is *what we add to shadcn*, not a from-scratch design system. This is a deliberate posture, not a shortcut.
+- **Rejected — Streaks, badges, achievement notifications:** Drift is a tool, not a habit app. Task closure is its own reward; no celebratory animation, no "🎉 5-day streak!" toast.
+- **Rejected — AI-suggested next tasks:** Drift surfaces what's in motion, doesn't tell the user what to work on. The user picks focus; the tool surfaces consequences.
+- **Rejected — Multi-column kanban as default project view:** lists are linear; kanban hides progress behind columns. Optional v2; not the default.
+
+## Key Flows
+
+### Flow 1 — Morning focus (Sarah, solo founder, 8:45am Tuesday)
+
+1. Sarah opens Drift in a browser tab.
+2. App loads Today. `display-sm`: "Welcome back, Sarah." Focus card shows yesterday's marked task — "Finish landing page hero copy" — still in motion.
+3. She hits `⌘K`, types "ship hero", sees the matching task and presses Enter to open it.
+4. Inline edit: she updates the task description with two new bullets. Tab + Tab triggers save.
+5. **Climax:** Sarah closes the dialog. Today re-renders: focus card still shows the hero task, but now with the updated body text visible at a glance. She doesn't have to navigate anywhere — the surface that greeted her now reflects the work she just did. She picks up her coffee and starts writing.
+
+Failure: data save fails → shadcn `Toast` (destructive variant): "Couldn't save. Trying again." Inline edit retained; another `Enter` retries.
+
+### Flow 2 — Async handoff (Devon and Mara, small remote team, mid-afternoon)
+
+1. Devon finishes wiring up the auth flow and marks the task `done`.
+2. Mara, time-zoned three hours ahead and online during overlap, opens Drift.
+3. Today loads; her focus is on her own front-end work, but the in-motion list shows Devon's auth task now marked done and one task below it newly assigned to her — "Wire up post-auth redirect" — that Devon set during checkout.
+4. She hits `f` on the row to mark it as her focus, then `Enter` to open it.
+5. **Climax:** The focus card swaps. Her surface now shows the post-auth redirect task as the live thing she's working on; the projects sidebar shows the Auth project highlighted; the command palette `⌘K` defaults its first result to "Go to Auth project." The state of the team's progress is *embedded in her surface* — no Slack thread to scroll, no status doc to read.
+
+Failure: Devon hadn't actually assigned the follow-up — Mara mis-assigned to herself. She hits `Esc`, `f` again to unfocus, and reassigns to Devon. No "are you sure" dialog; Drift trusts the user.
+=== assets/design-example-shadcn.md
+---
+name: Drift
+description: Focused task tracker for solo founders and small async teams. shadcn/ui on Next.js + Tailwind; this DESIGN.md specifies the brand-layer delta only.
+colors:
+  # Brand overrides on top of shadcn defaults. All unlisted tokens inherit
+  # from shadcn (background, foreground, muted, muted-foreground, popover,
+  # popover-foreground, card, card-foreground, border, input, ring, destructive).
+  primary: '#0F4C81'
+  primary-foreground: '#FFFFFF'
+  accent: '#F59E0B'
+  accent-foreground: '#1A1208'
+  primary-dark: '#5C8AC2'
+  primary-foreground-dark: '#0A1A2A'
+  accent-dark: '#FBC470'
+  accent-foreground-dark: '#1A1208'
+typography:
+  # Body, label, and muted inherit from shadcn (Geist Sans). Only display is overridden.
+  display:
+    fontFamily: 'Instrument Serif'
+    fontSize: 36px
+    fontWeight: '400'
+    lineHeight: '1.15'
+    letterSpacing: -0.01em
+  display-sm:
+    fontFamily: 'Instrument Serif'
+    fontSize: 24px
+    fontWeight: '400'
+    lineHeight: '1.2'
+rounded:
+  # Tighter than shadcn defaults — Drift reads sharper.
+  sm: 4px
+  md: 6px
+  lg: 8px
+spacing:
+  # shadcn / Tailwind defaults inherited; no overrides.
+components:
+  button-primary:
+    background: '{colors.primary}'
+    foreground: '{colors.primary-foreground}'
+    radius: '{rounded.md}'
+  focus-card:
+    background: '{colors.accent}'
+    foreground: '{colors.accent-foreground}'
+    radius: '{rounded.md}'
+    border: 'none'
+  command-palette-result-active:
+    background: '{colors.accent}'
+    foreground: '{colors.accent-foreground}'
+---
+
+## Brand & Style
+
+Drift is a focused task tracker for solo founders and small async teams. The product premise is that *work is a moving thing* — momentum matters more than perfectly groomed backlogs, and the right tool surfaces what you're working on *now* without making you administer a system to find it. The brand expression follows: a serif display moment in an otherwise sober sans-serif surface, a single warm accent that means *this is what's live*, and visual restraint everywhere else.
+
+Drift inherits shadcn/ui defaults wholesale. This DESIGN.md specifies only the brand-layer deltas — primary color, accent color, display typography, slightly tighter corners, and a handful of brand-specific components. The 80% of components that ship from shadcn (Button, Card, Dialog, Sheet, Command, Popover, Toast) inherit shadcn's visual specs as-is. Customizing those is *explicitly* against the brand discipline — shadcn's defaults are the contract.
+
+## Colors
+
+The Drift palette is two colors of brand-layer plus shadcn defaults for everything else.
+
+- **Primary Navy (`#0F4C81` light / `#5C8AC2` dark)** is the brand color. Used on primary buttons, active nav items, link underlines, and the "current week" indicator. Replaces shadcn's default `primary`.
+- **Focus Amber (`#F59E0B` light / `#FBC470` dark)** is the accent. Used exclusively to indicate the task or project currently in focus — the one you're working on *right now*. Never used for chrome, never used decoratively, never used for state badges. Amber means "live."
+- **All other tokens** (`background`, `foreground`, `muted`, `muted-foreground`, `border`, `input`, `ring`, `card`, `popover`, `destructive`) inherit from shadcn defaults. If the brand can't justify overriding a token, it doesn't override it.
+
+Avoid: chromatic flourishes, gradient surfaces, custom destructive colors (use shadcn's), more than two brand colors. The discipline is two-colors-and-stop.
+
+## Typography
+
+Body / label / caption inherit shadcn's Geist Sans ramp. Only the `display` role is brand-overridden, set in **Instrument Serif** at 36px (24px small variant). The serif moment appears in:
+
+- Empty-state hero text on Today and project surfaces
+- Project titles in the project detail header
+- The "Welcome back, {name}" greeting at first session of the day
+
+Everything else stays in Geist Sans. The serif is a punctuation mark, not a default voice.
+
+## Layout & Spacing
+
+shadcn / Tailwind spacing scale inherited as-is (the 4-based scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64). Maximum content width: `max-w-3xl` (768px) — Drift is not a wide-table product, and forcing one-column reading keeps the surface focused.
+
+Single-column layout. Sidebar nav on `lg` (1024px+); on smaller viewports, the sidebar becomes a sheet triggered from the top bar.
+
+## Elevation & Depth
+
+Inherited from shadcn — subtle shadow on hover/active states, no elevation as a visual hierarchy device. Drift adds nothing on top of this; brand discipline is "shadcn's shadows are correct."
+
+## Shapes
+
+Tighter than shadcn defaults: `rounded/sm` (4px) for inputs, `rounded/md` (6px) for cards and buttons, `rounded/lg` (8px) for dialogs and the command palette. The crispness reads "tool" rather than "consumer app." Pill shapes (`rounded/full`) appear only on status badges.
+
+## Components
+
+Drift uses the following shadcn components as-is, unchanged: `Button`, `Card`, `Dialog`, `Sheet`, `Popover`, `DropdownMenu`, `Toast`, `Tabs`, `Avatar`, `Separator`. The contract: don't customize these.
+
+Brand-layer-overridden components:
+
+- **Button (primary variant)** — `{colors.primary}` fill, `{colors.primary-foreground}` text, `{rounded.md}` corner. Other variants (secondary, outline, ghost, destructive) inherit shadcn defaults.
+- **Focus card** — Custom Drift component. The "this is what you're working on now" card on Today and project detail. `{colors.accent}` fill, no border, slightly elevated. Appears at most once per surface.
+- **Command palette result (active)** — Override on shadcn's `Command` component: the highlighted/keyboard-selected result row uses `{colors.accent}` instead of shadcn's default `accent` token. Reinforces "this is what will fire if you hit Enter."
+
+## Do's and Don'ts
+
+| Do | Don't |
+|---|---|
+| Inherit shadcn defaults for everything not in the brand layer | Override shadcn's color tokens beyond `primary` and `accent` |
+| Use `{colors.accent}` only for "live / now / in-focus" | Use accent for state, chrome, or hover affordances |
+| `display` typography sparingly — empty states, hero greetings | Set body text in `display` to "make it pretty" |
+| Tighter corners than shadcn (4 / 6 / 8) | Use shadcn's default 6/8/12 (Drift reads sharper) |
+| Single-column layouts inside `max-w-3xl` | Wide multi-column tables (Drift is not a spreadsheet) |
