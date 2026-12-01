@@ -7,6 +7,9 @@ sources:
   - AGENTS.md
 companions:
   - _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md
+  - _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/ux-epic-earthquake-dashboard.md
+  - _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/EXPERIENCE.md
+  - _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/DESIGN.md
 after: []
 refined: true
 risk: high
@@ -66,6 +69,10 @@ A resident in a quake-prone area can confirm within seconds, from USGS data, whe
 ## References
 
 - prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md, sections Journeys and flows, Rules, edge cases and failure modes, Chunky story slice map
+- design — _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/ux-epic-earthquake-dashboard.md, run summary and UX-OQ-1
+- design — _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/EXPERIENCE.md, sections Information Architecture, Microcopy table, Component Patterns, State Patterns (states mapped to S1–S3)
+- design — _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/DESIGN.md, tokens and Components
+- design — _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/mockups/key-map.html, interactive key-screen mockup (EXPERIENCE.md and DESIGN.md win on conflict)
 - parent — AGENTS.md, section Policy
 
 ## Notes
@@ -76,3 +83,5 @@ A resident in a quake-prone area can confirm within seconds, from USGS data, whe
 - Decision: 2026-11-30 — run ux-epic with Sally in a fresh chat before the stories are detailed.
 - Decision: 2026-11-30 — split S1–S3 approved verbatim from the PRD slice map; R4 (FR-8) is split with defaults in S1 and refresh-on-change plus latest-only in S2.
 - Decision: 2026-11-30 — S3 waits on S1 and S2: both edit the magnitude filter and results view, and an over-cap query is only reachable in the app through S2's filters.
+- Decision: 2026-12-01 — UX run adopted; it adds UI detail inside R1–R9 and changes no requirement or constraint.
+- Decision: 2026-12-01 — the approved split stands for the fallback: S1 shows the worldwide view and the click-a-point prompt; moving the point by clicking (FR-4) works from S2.

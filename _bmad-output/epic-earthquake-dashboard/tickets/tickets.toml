@@ -9,9 +9,9 @@ description = "A visitor opens the app, shares their location (or falls back to 
 verify = "With USGS mocked, opening the app with location allowed shows markers, count and fetched-at for 100 km / 7 days / M2.5+ and a marker opens its details; location denied or no position within 5 s shows the world view and click prompt; invalid filters are rejected without a USGS call; a repeat query within 60 s is a cache hit in the log; no browser request goes to earthquake.usgs.gov and OSM attribution is visible."
 covers = ["R1", "R4", "R5", "R9", "R10", "R11"]
 after = []
-hitl = false
+hitl = true
 risk = "high"
-references = ["prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#uj-1--were-there-earthquakes-near-my-home-recently", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#alternate-flows", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#requirements", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#rules-edge-cases-and-failure-modes", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#instrumentation"]
+references = ["prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#uj-1--were-there-earthquakes-near-my-home-recently", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#alternate-flows", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#requirements", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#rules-edge-cases-and-failure-modes", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#instrumentation", "design — _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/EXPERIENCE.md", "design — _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/DESIGN.md", "design — _bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/mockups/key-map.html"]
 refine = true
 
 [[entry]]
