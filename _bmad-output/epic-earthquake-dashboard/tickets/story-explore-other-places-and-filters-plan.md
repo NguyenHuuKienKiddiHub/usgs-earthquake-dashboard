@@ -3,14 +3,14 @@ title: 'Explore other places and filters — editable point, radius, time and ma
 type: feature
 ticket: '2'
 created: '2026-12-01'
-status: in-progress
+status: built
 baseline_revision: '633895af868420069b562152fee5ecb97752838e'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/EXPERIENCE.md'
@@ -87,6 +87,16 @@ context:
 ## Plan Change Log
 
 ## Review Triage Log
+
+Pass 1 (lens: quick) — high 0, medium 2, low 3, false 0, maybe-false 0.
+
+| # | Finding | Verdict | Route | Evidence / action |
+|---|---|---|---|---|
+| 1 | `App.tsx` `runSearch` returns before `cancelInFlight()` when Custom has no dates; old-preset response still applied | medium | patch | Confirmed: early return precedes cancel; cancel and resolve loading when nothing is sent |
+| 2 | `FilterPanel.tsx` `TimeField` never pushes partial dates; later changes search an old pair the inputs no longer show | medium | patch | Confirmed: `setDate` cancels instead of propagating; always propagate, `toSearchRequest` already returns null for incomplete days |
+| 3 | 400 with no previous result leaves status " · filters not applied" alone | low | patch | Confirmed: `idle` + `invalid` renders only the suffix; drop the leading separator when no result |
+| 4 | Only one date input turns red for a date error; EXPERIENCE.md Flow 2 says the date fields | low | patch | Confirmed against `input-invalid` keyed to `field`; mark both dates |
+| 5 | Empty card stays after a 400 and its widen buttons resend the invalid filter | low | patch | Confirmed: state restored to `done` with empty result; hide card while `invalid` |
 
 ## Design Notes
 
