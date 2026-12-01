@@ -1,0 +1,851 @@
++
++/** Banner over the map: icon, one sentence, optional action. Error uses role="alert", the others role="status". */
++export function Banner({ tone, children }: Props) {
++  return (
++    <div className={`banner banner-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
++      <svg className="b-icon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
++        <circle cx="9" cy="9" r="8" fill="none" stroke="currentColor" strokeWidth="1.5" />
++        <text x="9" y="13" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">
++          {ICON[tone]}
++        </text>
++      </svg>
++      <span>{children}</span>
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/EventPopup.test.tsx b/apps/web/src/components/EventPopup.test.tsx
+new file mode 100644
+index 0000000..1159d6c
+--- /dev/null
++++ b/apps/web/src/components/EventPopup.test.tsx
+@@ -0,0 +1,57 @@
++import { render, screen, within } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { describe, expect, it, vi } from 'vitest';
++import { sampleEvents } from '../../test/msw';
++import { EventPopup } from './EventPopup';
++
++const event = sampleEvents[0]!; // M4.1 at 35.05, 140.0, depth 10 km
++
++function rows() {
++  const dialog = screen.getByRole('dialog', { name: 'Earthquake details' });
++  const terms = within(dialog).getAllByRole('term').map((t) => t.textContent);
++  const values = within(dialog).getAllByRole('definition').map((d) => d.textContent);
++  return Object.fromEntries(terms.map((t, i) => [t, values[i]]));
++}
++
++describe('EventPopup', () => {
++  it('shows magnitude, place, local time with offset, depth, distance and the USGS link', () => {
++    render(<EventPopup event={event} origin={{ lat: 35.68, lon: 139.69 }} originIsMine onClose={() => {}} />);
++
++    expect(screen.getByText('M4.1')).toBeInTheDocument();
++    expect(screen.getByText('15 km SW of Kamogawa, Japan')).toBeInTheDocument();
++    expect(rows()).toEqual({
++      Time: '29 Nov 2026, 23:12 (your time, GMT+7)',
++      Depth: '10 km',
++      Distance: '75 km from your location',
++    });
++    const link = screen.getByRole('link', { name: 'View on USGS ↗' });
++    expect(link).toHaveAttribute('href', event.url);
++    expect(link).toHaveAttribute('target', '_blank');
++    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
++  });
++
++  it('hides the distance row in the worldwide view', () => {
++    render(<EventPopup event={event} origin={null} originIsMine onClose={() => {}} />);
++    expect(rows()).toEqual({ Time: '29 Nov 2026, 23:12 (your time, GMT+7)', Depth: '10 km' });
++    expect(screen.queryByText('Distance')).not.toBeInTheDocument();
++  });
++
++  it('names the search point when it is not the visitor position', () => {
++    render(<EventPopup event={event} origin={{ lat: 35.68, lon: 139.69 }} originIsMine={false} onClose={() => {}} />);
++    expect(rows().Distance).toBe('75 km from the search point');
++  });
++
++  it('focuses the close button on open and closes on ×', async () => {
++    const onClose = vi.fn();
++    render(<EventPopup event={event} origin={null} originIsMine onClose={onClose} />);
++    const close = screen.getByRole('button', { name: 'Close details' });
++    expect(close).toHaveFocus();
++    await userEvent.click(close);
++    expect(onClose).toHaveBeenCalledOnce();
++  });
++
++  it('uses dark badge text below M4', () => {
++    render(<EventPopup event={sampleEvents[1]!} origin={null} originIsMine onClose={() => {}} />);
++    expect(screen.getByText('M2.7')).toHaveStyle({ color: '#1B2430' });
++  });
++});
+diff --git a/apps/web/src/components/EventPopup.tsx b/apps/web/src/components/EventPopup.tsx
+new file mode 100644
+index 0000000..05dbc23
+--- /dev/null
++++ b/apps/web/src/components/EventPopup.tsx
+@@ -0,0 +1,53 @@
++import type { SlimEvent } from '@quake/shared';
++import { useEffect, useRef } from 'react';
++import { COPY, popupDistance } from '../copy';
++import { formatDepth, formatEventTime, formatKm, formatMag } from '../format';
++import { haversineKm, type LatLon } from '../geo';
++import { magBadgeInk, magColor } from '../magnitude';
++
++interface Props {
++  event: SlimEvent;
++  /** Search point; null in the worldwide view, which hides the distance row. */
++  origin: LatLon | null;
++  /** The search point is the visitor's own position. */
++  originIsMine: boolean;
++  onClose: () => void;
++}
++
++/** Content of the event popup (criterion 5); MapView anchors it above the marker. */
++export function EventPopup({ event, origin, originIsMine, onClose }: Props) {
++  const closeRef = useRef<HTMLButtonElement>(null);
++
++  useEffect(() => {
++    closeRef.current?.focus({ preventScroll: true });
++  }, [event.id]);
++
++  return (
++    <div className="event-popup" role="dialog" aria-label="Earthquake details">
++      <div className="pop-head">
++        <span className="mag-badge" style={{ background: magColor(event.mag), color: magBadgeInk(event.mag) }}>
++          {formatMag(event.mag)}
++        </span>
++        <div className="pop-place">{event.place ?? 'Unknown place'}</div>
++        <button ref={closeRef} type="button" className="pop-close" aria-label="Close details" onClick={onClose}>
++          ×
++        </button>
++      </div>
++      <dl className="pop-rows">
++        <dt>Time</dt>
++        <dd>{formatEventTime(event.time)}</dd>
++        <dt>Depth</dt>
++        <dd>{formatDepth(event.depthKm)}</dd>
++        {origin && (
++          <>
++            <dt>Distance</dt>
++            <dd>{popupDistance(formatKm(haversineKm(origin, event)), originIsMine)}</dd>
++          </>
++        )}
++      </dl>
++      <a className="pop-link" href={event.url} target="_blank" rel="noopener noreferrer">
++        {COPY['popup.link']}
++      </a>
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/FilterPanel.tsx b/apps/web/src/components/FilterPanel.tsx
+new file mode 100644
+index 0000000..5b532f8
+--- /dev/null
++++ b/apps/web/src/components/FilterPanel.tsx
+@@ -0,0 +1,103 @@
++import type { ReactNode } from 'react';
++import { COPY } from '../copy';
++
++export interface FilterPanelProps {
++  title: string;
++  /** Status line content (polite live region). */
++  status: ReactNode;
++  /** Loading bar under the header. */
++  busy: boolean;
++  collapsed: boolean;
++  onToggleCollapsed: () => void;
++  point: { name: string; detail: string };
++  /** Worldwide fallback: radius disabled with its hint. */
++  world: boolean;
++  radiusLabel: string;
++  periodLabel: string;
++  magnitudeLabel: string;
++  locating: boolean;
++  onUseMyLocation: () => void;
++}
++
++/**
++ * Floating filter panel. In this story the filter values are read-only; story 2 turns them into
++ * controls that change the search.
++ */
++export function FilterPanel(props: FilterPanelProps) {
++  const { collapsed } = props;
++  return (
++    <aside className={`panel${collapsed ? ' collapsed' : ''}`} aria-label="Search filters and results">
++      <div className="panel-head">
++        <div className="panel-head-text">
++          <h1>{props.title}</h1>
++          <div className="status" aria-live="polite">
++            {props.status}
++          </div>
++        </div>
++        <button
++          type="button"
++          className="icon-btn"
++          aria-expanded={!collapsed}
++          aria-controls="panel-body"
++          aria-label={collapsed ? 'Show filters' : 'Hide filters'}
++          title={collapsed ? 'Show filters' : 'Hide filters'}
++          onClick={props.onToggleCollapsed}
++        >
++          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
++            <path
++              d={collapsed ? 'M3 5l4 4 4-4' : 'M3 9l4-4 4 4'}
++              fill="none"
++              stroke="currentColor"
++              strokeWidth="1.8"
++              strokeLinecap="round"
++              strokeLinejoin="round"
++            />
++          </svg>
++        </button>
++        <div className={`progress${props.busy ? ' on' : ''}`} data-testid="loading-bar" aria-hidden="true" />
++      </div>
++
++      <div className="panel-body" id="panel-body" hidden={collapsed}>
++        <div className="field">
++          <div className="field-label">Search point</div>
++          <div className="point-row">
++            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="point-icon">
++              <circle cx="8" cy="8" r="5" fill="#1F5FAD" stroke="#FFFFFF" strokeWidth="2" />
++            </svg>
++            <div>
++              <div className="point-name">{props.point.name}</div>
++              <div className="point-coords">{props.point.detail}</div>
++            </div>
++            <button type="button" className="btn" onClick={props.onUseMyLocation} disabled={props.locating}>
++              Use my location
++            </button>
++          </div>
++          {props.world && <div className="hint">{COPY['radius.world-hint']}</div>}
++        </div>
++
++        <div className="field">
++          <div className="field-label">
++            <span>Radius</span>
++            <span className={`field-value${props.world ? ' value-disabled' : ''}`} aria-disabled={props.world || undefined}>
++              {props.world ? '—' : props.radiusLabel}
++            </span>
++          </div>
++        </div>
++
++        <div className="field">
++          <div className="field-label">
++            <span>Time</span>
++            <span className="field-value">{props.periodLabel}</span>
++          </div>
++        </div>
++
++        <div className="field">
++          <div className="field-label">
++            <span>Magnitude</span>
++            <span className="field-value">{props.magnitudeLabel}</span>
++          </div>
++        </div>
++      </div>
++    </aside>
++  );
++}
+diff --git a/apps/web/src/components/Legend.tsx b/apps/web/src/components/Legend.tsx
+new file mode 100644
+index 0000000..e620725
+--- /dev/null
++++ b/apps/web/src/components/Legend.tsx
+@@ -0,0 +1,21 @@
++import { MAG_CLASSES, magRadius } from '../magnitude';
++
++/** Static legend: five magnitude classes with sample dot sizes. */
++export function Legend() {
++  return (
++    <div className="legend" role="group" aria-label="Magnitude legend">
++      <h3>Magnitude</h3>
++      <div className="leg-row">
++        {MAG_CLASSES.map((cls) => {
++          const size = magRadius(cls.sample) * 2;
++          return (
++            <div className="leg-item" key={cls.key}>
++              <span className="leg-dot" style={{ width: size, height: size, background: cls.color }} />
++              <span>{cls.label}</span>
++            </div>
++          );
++        })}
++      </div>
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/LocationCard.tsx b/apps/web/src/components/LocationCard.tsx
+new file mode 100644
+index 0000000..da358c0
+--- /dev/null
++++ b/apps/web/src/components/LocationCard.tsx
+@@ -0,0 +1,11 @@
++import { COPY } from '../copy';
++
++/** Shown next to the browser's location prompt (criterion 2). */
++export function LocationCard() {
++  return (
++    <section className="locate-card" aria-labelledby="locate-title">
++      <h2 id="locate-title">{COPY['locate.title']}</h2>
++      <p>{COPY['locate.reason']}</p>
++    </section>
++  );
++}
+diff --git a/apps/web/src/components/MapView.tsx b/apps/web/src/components/MapView.tsx
+new file mode 100644
+index 0000000..a68a87e
+--- /dev/null
++++ b/apps/web/src/components/MapView.tsx
+@@ -0,0 +1,157 @@
++import type { SlimEvent } from '@quake/shared';
++import L from 'leaflet';
++import { useEffect, useMemo, useRef } from 'react';
++import {
++  AttributionControl,
++  Circle,
++  CircleMarker,
++  MapContainer,
++  Pane,
++  Popup,
++  ScaleControl,
++  TileLayer,
++  useMap,
++  ZoomControl,
++} from 'react-leaflet';
++import { COPY } from '../copy';
++import { magRadius } from '../magnitude';
++import { EventPopup } from './EventPopup';
++import { QuakeLayer } from './QuakeLayer';
++
++export type SearchArea = { kind: 'circle'; lat: number; lon: number; radiusKm: number } | { kind: 'world' };
++
++export interface MapViewProps {
++  /** null while asking for location: world view, no circle. */
++  area: SearchArea | null;
++  events: SlimEvent[];
++  loading: boolean;
++  selectedId: string | null;
++  onSelect: (id: string | null) => void;
++  /** The search point is the visitor's own position. */
++  pointIsMine: boolean;
++  onTilesFailedChange: (failed: boolean) => void;
++}
++
++const WORLD_CENTER: L.LatLngTuple = [20, 0];
++const WORLD_ZOOM = 2;
++const PRIMARY = '#1F5FAD';
++
++export function MapView(props: MapViewProps) {
++  const { area, events, loading, selectedId, onSelect, pointIsMine, onTilesFailedChange } = props;
++  const selected = useMemo(() => events.find((e) => e.id === selectedId) ?? null, [events, selectedId]);
++  const selectedPos = useMemo<L.LatLngTuple | null>(() => (selected ? [selected.lat, selected.lon] : null), [selected]);
++  const circle = area?.kind === 'circle' ? area : null;
++
++  return (
++    <MapContainer
++      className="map"
++      center={WORLD_CENTER}
++      zoom={WORLD_ZOOM}
++      minZoom={2}
++      worldCopyJump
++      zoomControl={false}
++      attributionControl={false}
++    >
++      <OsmTiles onTilesFailedChange={onTilesFailedChange} />
++      <AttributionControl position="bottomright" prefix={false} />
++      <ScaleControl position="bottomright" imperial={false} />
++      <ZoomControl position="topright" />
++      <FitToArea area={area} />
++
++      <Pane name="search-area" style={{ zIndex: 390 }}>
++        {circle && (
++          <Circle
++            center={[circle.lat, circle.lon]}
++            radius={circle.radiusKm * 1000}
++            interactive={false}
++            pathOptions={{ color: PRIMARY, weight: 2, dashArray: '6 4', fillColor: PRIMARY, fillOpacity: 0.07 }}
++          />
++        )}
++      </Pane>
++
++      <QuakeLayer events={events} dimmed={loading} selectedId={selectedId} onSelect={onSelect} />
++
++      <Pane name="search-point" style={{ zIndex: 450 }}>
++        {circle && (
++          <CircleMarker
++            center={[circle.lat, circle.lon]}
++            radius={7}
++            interactive={false}
++            pathOptions={{ color: '#FFFFFF', weight: 3, fillColor: PRIMARY, fillOpacity: 1 }}
++          />
++        )}
++      </Pane>
++
++      {selected && selectedPos && (
++        <Popup
++          key={selected.id}
++          position={selectedPos}
++          offset={[0, -magRadius(selected.mag)]}
++          closeButton={false}
++          minWidth={262}
++          maxWidth={262}
++          eventHandlers={{ remove: () => onSelect(null) }}
++        >
++          <EventPopup
++            event={selected}
++            origin={circle ? { lat: circle.lat, lon: circle.lon } : null}
++            originIsMine={pointIsMine}
++            onClose={() => onSelect(null)}
++          />
++        </Popup>
++      )}
++    </MapContainer>
++  );
++}
++
++/**
++ * OSM tiles as they come (C4): only the visible map is requested, no prefetching.
++ * Reports failure when a round of tile loading produced errors and no tile at all.
++ */
++function OsmTiles({ onTilesFailedChange }: { onTilesFailedChange: (failed: boolean) => void }) {
++  const counts = useRef({ loaded: 0, failed: 0 });
++  const report = () => onTilesFailedChange(counts.current.failed > 0 && counts.current.loaded === 0);
++  return (
++    <TileLayer
++      url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
++      attribution={COPY.attribution}
++      maxZoom={19}
++      eventHandlers={{
++        loading: () => {
++          counts.current = { loaded: 0, failed: 0 };
++        },
++        tileload: () => {
++          counts.current.loaded += 1;
++          report();
++        },
++        tileerror: () => {
++          counts.current.failed += 1;
++          report();
++        },
++      }}
++    />
++  );
++}
++
++/** Fits the circle into the part of the map the panel does not cover, after every change of point or radius. */
++function FitToArea({ area }: { area: SearchArea | null }) {
++  const map = useMap();
++  const key = area?.kind === 'circle' ? `${area.lat},${area.lon},${area.radiusKm}` : 'world';
++
++  useEffect(() => {
++    if (area?.kind !== 'circle') {
++      map.setView(WORLD_CENTER, WORLD_ZOOM);
++      return;
++    }
++    const wide = map.getContainer().clientWidth >= 1024;
++    const bounds = L.latLng(area.lat, area.lon).toBounds(area.radiusKm * 2000);
++    map.fitBounds(bounds, {
++      paddingTopLeft: wide ? [392, 16] : [16, 96],
++      paddingBottomRight: [16, 48],
++    });
++    // Only the point and radius (the key) move the map; pan and zoom never search.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [map, key]);
++
++  return null;
++}
+diff --git a/apps/web/src/components/QuakeLayer.tsx b/apps/web/src/components/QuakeLayer.tsx
+new file mode 100644
+index 0000000..f80ad34
+--- /dev/null
++++ b/apps/web/src/components/QuakeLayer.tsx
+@@ -0,0 +1,91 @@
++import type { SlimEvent } from '@quake/shared';
++import L from 'leaflet';
++import { useEffect, useMemo, useRef } from 'react';
++import { useMap } from 'react-leaflet';
++import { formatMag } from '../format';
++import { magColor, magRadius } from '../magnitude';
++
++const INK = '#1B2430';
++const FILL_OPACITY = 0.85;
++const DIMMED = 0.35;
++
++interface Props {
++  events: SlimEvent[];
++  /** Previous markers stay at 35 % opacity while a search is in flight. */
++  dimmed: boolean;
++  selectedId: string | null;
++  onSelect: (id: string) => void;
++}
++
++/**
++ * Quake markers drawn imperatively on one canvas renderer. Canvas paints in add order, so adding
++ * markers in ascending magnitude puts the larger events on top; it also scales to 20,000 markers.
++ */
++export function QuakeLayer({ events, dimmed, selectedId, onSelect }: Props) {
++  const map = useMap();
++  const renderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
++  const groupRef = useRef<L.LayerGroup | null>(null);
++  const markersRef = useRef(new Map<string, L.CircleMarker>());
++  const onSelectRef = useRef(onSelect);
++  const styleRef = useRef({ dimmed, selectedId });
++
++  useEffect(() => {
++    onSelectRef.current = onSelect;
++    styleRef.current = { dimmed, selectedId };
++  });
++
++  useEffect(() => {
++    const group = L.layerGroup().addTo(map);
++    groupRef.current = group;
++    return () => {
++      group.remove();
++      groupRef.current = null;
++    };
++  }, [map]);
++
++  useEffect(() => {
++    const group = groupRef.current;
++    if (!group) return;
++    const markers = markersRef.current;
++    group.clearLayers();
++    markers.clear();
++
++    const sorted = [...events].sort((a, b) => a.mag - b.mag);
++    for (const event of sorted) {
++      const marker = L.circleMarker([event.lat, event.lon], {
++        renderer,
++        radius: magRadius(event.mag),
++        fillColor: magColor(event.mag),
++        ...strokeStyle(false, styleRef.current.dimmed),
++        bubblingMouseEvents: false,
++      });
++      marker.bindTooltip(formatMag(event.mag), { direction: 'top', offset: [0, -magRadius(event.mag)] });
++      marker.on('click', () => onSelectRef.current(event.id));
++      marker.on('mouseover', () => marker.setStyle({ color: INK, weight: 2 }));
++      marker.on('mouseout', () =>
++        marker.setStyle(strokeStyle(styleRef.current.selectedId === event.id, styleRef.current.dimmed)),
++      );
++      marker.addTo(group);
++      markers.set(event.id, marker);
++    }
++  }, [events, renderer]);
++
++  useEffect(() => {
++    for (const [id, marker] of markersRef.current) {
++      marker.setStyle(strokeStyle(id === selectedId, dimmed));
++    }
++    if (selectedId) markersRef.current.get(selectedId)?.bringToFront();
++  }, [events, dimmed, selectedId]);
++
++  return null;
++}
++
++function strokeStyle(selected: boolean, dimmed: boolean): L.PathOptions {
++  const opacity = dimmed ? DIMMED : 1;
++  return {
++    color: selected ? INK : '#FFFFFF',
++    weight: selected ? 2.5 : 1.2,
++    opacity,
++    fillOpacity: FILL_OPACITY * opacity,
++  };
++}
+diff --git a/apps/web/src/copy.ts b/apps/web/src/copy.ts
+new file mode 100644
+index 0000000..27bbab6
+--- /dev/null
++++ b/apps/web/src/copy.ts
+@@ -0,0 +1,42 @@
++/**
++ * Microcopy from EXPERIENCE.md#microcopy-table, verbatim. Keys match the table.
++ * Rich entries are split into parts so the bold run can be rendered as <strong>.
++ */
++export const COPY = {
++  'title.near-me': 'Earthquakes near you',
++  'title.point': 'Earthquakes near this point',
++  'title.world': 'Earthquakes worldwide',
++  'status.loading': 'Updating…',
++  'status.locating': 'Waiting for your location…',
++  'status.error': { strong: 'No data shown', rest: ' · USGS unavailable' },
++  'locate.title': 'Find earthquakes near you',
++  'locate.reason':
++    'Allow location so we can centre the map on you. Your position is only used as the search point.',
++  'point.hint': 'Click anywhere on the map to move the search point.',
++  'point.world': { name: 'Worldwide (no point yet)', detail: 'Click the map to choose one' },
++  'radius.world-hint': 'Radius applies once you pick a point.',
++  'banner.fallback': {
++    before: "We couldn't get your location. Showing earthquakes ",
++    strong: 'worldwide',
++    after: ' — click the map to pick a point.',
++  },
++  'popup.link': 'View on USGS ↗',
++  'tiles.failed': "Map background couldn't load — results are still shown.",
++  'attribution':
++    '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Data: USGS',
++} as const;
++
++/** `status.result`: **{n} earthquake(s)** · data as of {HH:MM:SS} */
++export function statusResult(count: string, singular: boolean, time: string) {
++  return { strong: `${count} ${singular ? 'earthquake' : 'earthquakes'}`, rest: ` · data as of ${time}` };
++}
++
++/** `popup.time`: {d MMM yyyy, HH:mm} (your time, GMT{±h}) */
++export function popupTime(dateTime: string, offset: string): string {
++  return `${dateTime} (your time, ${offset})`;
++}
++
++/** `popup.distance`: {n} km from your location / from the search point */
++export function popupDistance(km: string, fromMyLocation: boolean): string {
++  return `${km} km from ${fromMyLocation ? 'your location' : 'the search point'}`;
++}
+diff --git a/apps/web/src/format.test.ts b/apps/web/src/format.test.ts
+new file mode 100644
+index 0000000..3f108e3
+--- /dev/null
++++ b/apps/web/src/format.test.ts
+@@ -0,0 +1,54 @@
++import { describe, expect, it } from 'vitest';
++import {
++  formatClock,
++  formatCoords,
++  formatCount,
++  formatDepth,
++  formatEventTime,
++  formatGmtOffset,
++  formatKm,
++  formatMag,
++} from './format';
++
++// vitest.config.ts pins TZ to Asia/Bangkok (GMT+7, no DST).
++
++describe('formatters', () => {
++  it('formats counts with thousands separators, never abbreviated', () => {
++    expect(formatCount(12)).toBe('12');
++    expect(formatCount(142264)).toBe('142,264');
++  });
++
++  it('formats the fetched-at clock in local time', () => {
++    expect(formatClock(new Date('2026-12-01T14:04:10.000Z'))).toBe('21:04:10');
++    expect(formatClock(new Date('2026-12-01T17:00:05.000Z'))).toBe('00:00:05');
++  });
++
++  it('formats GMT offsets including half and quarter hours', () => {
++    expect(formatGmtOffset(420)).toBe('GMT+7');
++    expect(formatGmtOffset(0)).toBe('GMT+0');
++    expect(formatGmtOffset(330)).toBe('GMT+5:30');
++    expect(formatGmtOffset(345)).toBe('GMT+5:45');
++    expect(formatGmtOffset(-210)).toBe('GMT-3:30');
++    expect(formatGmtOffset(-480)).toBe('GMT-8');
++  });
++
++  it('formats the popup time in the visitor zone with its offset', () => {
++    expect(formatEventTime(Date.UTC(2026, 10, 29, 16, 12))).toBe('29 Nov 2026, 23:12 (your time, GMT+7)');
++    expect(formatEventTime(Date.UTC(2026, 0, 1, 0, 5))).toBe('1 Jan 2026, 07:05 (your time, GMT+7)');
++  });
++
++  it('shows magnitudes with one decimal', () => {
++    expect(formatMag(4.1)).toBe('M4.1');
++    expect(formatMag(3)).toBe('M3.0');
++    expect(formatMag(-0.45)).toBe('M-0.5');
++  });
++
++  it('formats depth, distance and coordinates', () => {
++    expect(formatDepth(10)).toBe('10 km');
++    expect(formatDepth(35.43)).toBe('35.4 km');
++    expect(formatKm(37.6)).toBe('38');
++    expect(formatKm(1204.2)).toBe('1,204');
++    expect(formatCoords(35.6812, 139.6935)).toBe('35.68° N, 139.69° E');
++    expect(formatCoords(-33.87, -70.65)).toBe('33.87° S, 70.65° W');
++  });
++});
+diff --git a/apps/web/src/format.ts b/apps/web/src/format.ts
+new file mode 100644
+index 0000000..1882e70
+--- /dev/null
++++ b/apps/web/src/format.ts
+@@ -0,0 +1,49 @@
++import { popupTime } from './copy';
++
++const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
++const pad = (n: number) => String(n).padStart(2, '0');
++
++/** Counts always in full with thousands separators (DESIGN.md: never "20k"). */
++export function formatCount(n: number): string {
++  return n.toLocaleString('en-US');
++}
++
++/** HH:MM:SS in the visitor's time zone. */
++export function formatClock(date: Date): string {
++  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
++}
++
++/** Offset east of UTC in minutes → "GMT+7", "GMT-3:30", "GMT+5:45", "GMT+0". */
++export function formatGmtOffset(offsetMinutes: number): string {
++  const sign = offsetMinutes < 0 ? '-' : '+';
++  const abs = Math.abs(offsetMinutes);
++  const minutes = abs % 60;
++  return `GMT${sign}${Math.floor(abs / 60)}${minutes ? `:${pad(minutes)}` : ''}`;
++}
++
++/** Popup time: "29 Nov 2026, 23:12 (your time, GMT+7)" in the visitor's time zone. */
++export function formatEventTime(timeMs: number): string {
++  const d = new Date(timeMs);
++  const dateTime = `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
++  return popupTime(dateTime, formatGmtOffset(-d.getTimezoneOffset()));
++}
++
++/** Magnitudes always with one decimal: "M4.1", "M3.0". */
++export function formatMag(mag: number): string {
++  return `M${mag.toFixed(1)}`;
++}
++
++/** "10 km", "35.4 km". */
++export function formatDepth(km: number): string {
++  return `${Number(km.toFixed(1))} km`;
++}
++
++/** Whole kilometres with separators: "38", "1,204". */
++export function formatKm(km: number): string {
++  return formatCount(Math.round(km));
++}
++
++/** "35.68° N, 139.69° E" */
++export function formatCoords(lat: number, lon: number): string {
++  return `${Math.abs(lat).toFixed(2)}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(2)}° ${lon < 0 ? 'W' : 'E'}`;
++}
+diff --git a/apps/web/src/geo.test.ts b/apps/web/src/geo.test.ts
+new file mode 100644
+index 0000000..035a9ae
+--- /dev/null
++++ b/apps/web/src/geo.test.ts
+@@ -0,0 +1,22 @@
++import { describe, expect, it } from 'vitest';
++import { haversineKm } from './geo';
++
++describe('haversineKm', () => {
++  it('is zero for the same point', () => {
++    expect(haversineKm({ lat: 35.68, lon: 139.69 }, { lat: 35.68, lon: 139.69 })).toBe(0);
++  });
++
++  it('gives one degree of latitude ≈ 111.2 km', () => {
++    expect(haversineKm({ lat: 0, lon: 0 }, { lat: 1, lon: 0 })).toBeCloseTo(111.19, 1);
++  });
++
++  it('measures Tokyo to Osaka ≈ 397 km', () => {
++    const km = haversineKm({ lat: 35.6812, lon: 139.7671 }, { lat: 34.7025, lon: 135.4959 });
++    expect(km).toBeGreaterThan(395);
++    expect(km).toBeLessThan(405);
++  });
++
++  it('crosses the 180° meridian the short way', () => {
++    expect(haversineKm({ lat: 0, lon: 179.5 }, { lat: 0, lon: -179.5 })).toBeCloseTo(111.19, 1);
++  });
++});
+diff --git a/apps/web/src/geo.ts b/apps/web/src/geo.ts
+new file mode 100644
+index 0000000..6ee80f5
+--- /dev/null
++++ b/apps/web/src/geo.ts
+@@ -0,0 +1,15 @@
++export interface LatLon {
++  lat: number;
++  lon: number;
++}
++
++const EARTH_RADIUS_KM = 6371.0088;
++const rad = (deg: number) => (deg * Math.PI) / 180;
++
++/** Great-circle distance in km (haversine). */
++export function haversineKm(a: LatLon, b: LatLon): number {
++  const dLat = rad(b.lat - a.lat);
++  const dLon = rad(b.lon - a.lon);
++  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
++  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
++}
+diff --git a/apps/web/src/magnitude.test.ts b/apps/web/src/magnitude.test.ts
+new file mode 100644
+index 0000000..d1da682
+--- /dev/null
++++ b/apps/web/src/magnitude.test.ts
+@@ -0,0 +1,31 @@
++import { describe, expect, it } from 'vitest';
++import { magBadgeInk, magClass, magColor, magRadius } from './magnitude';
++
++describe('magnitude scale (DESIGN.md)', () => {
++  it.each([
++    [-1, 'minor', '#8DA3B8'],
++    [2.49, 'minor', '#8DA3B8'],
++    [2.5, 'light', '#F2C14E'],
++    [3.99, 'light', '#F2C14E'],
++    [4, 'moderate', '#F08A3C'],
++    [5, 'strong', '#D9483B'],
++    [5.99, 'strong', '#D9483B'],
++    [6, 'major', '#7A1F3D'],
++    [9.1, 'major', '#7A1F3D'],
++  ])('M%s is %s', (mag, key, color) => {
++    expect(magClass(mag).key).toBe(key);
++    expect(magColor(mag)).toBe(color);
++  });
++
++  it('sizes markers by max(3, 3 + (m + 1) × 1.6)', () => {
++    expect(magRadius(2.5)).toBeCloseTo(8.6);
++    expect(magRadius(6.5)).toBeCloseTo(15);
++    expect(magRadius(-1)).toBe(3);
++    expect(magRadius(5)).toBeGreaterThan(magRadius(4.9));
++  });
++
++  it('uses dark badge text below M4 and white from M4', () => {
++    expect(magBadgeInk(3.9)).toBe('#1B2430');
++    expect(magBadgeInk(4)).toBe('#FFFFFF');
++  });
++});
+diff --git a/apps/web/src/magnitude.ts b/apps/web/src/magnitude.ts
+new file mode 100644
+index 0000000..b8f97c9
+--- /dev/null
++++ b/apps/web/src/magnitude.ts
+@@ -0,0 +1,30 @@
++/** Magnitude colour classes from DESIGN.md#colors (the only loud colour on screen). */
++export const MAG_CLASSES = [
++  { key: 'minor', min: -Infinity, color: '#8DA3B8', label: '<2.5', sample: 1.5 },
++  { key: 'light', min: 2.5, color: '#F2C14E', label: '2.5', sample: 2.5 },
++  { key: 'moderate', min: 4, color: '#F08A3C', label: '4', sample: 4 },
++  { key: 'strong', min: 5, color: '#D9483B', label: '5', sample: 5 },
++  { key: 'major', min: 6, color: '#7A1F3D', label: '6+', sample: 6 },
++] as const;
++
++export function magClass(mag: number) {
++  for (let i = MAG_CLASSES.length - 1; i >= 0; i--) {
++    const cls = MAG_CLASSES[i]!;
++    if (mag >= cls.min) return cls;
++  }
++  return MAG_CLASSES[0];
++}
++
++export function magColor(mag: number): string {
++  return magClass(mag).color;
++}
++
++/** Marker radius in px: max(3, 3 + (magnitude + 1) × 1.6) — M2.5 ≈ 8.6 px, M6.5 = 15 px. */
++export function magRadius(mag: number): number {
++  return Math.max(3, 3 + (mag + 1) * 1.6);
++}
++
++/** Popup badge text colour: dark below M4, white from M4. */
++export function magBadgeInk(mag: number): string {
++  return mag < 4 ? '#1B2430' : '#FFFFFF';
++}
+diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
+new file mode 100644
+index 0000000..0f97d33
+--- /dev/null
++++ b/apps/web/src/main.tsx
+@@ -0,0 +1,11 @@
++import 'leaflet/dist/leaflet.css';
++import './styles.css';
++import { StrictMode } from 'react';
++import { createRoot } from 'react-dom/client';
++import { App } from './App';
++
++createRoot(document.getElementById('root')!).render(
++  <StrictMode>
++    <App />
++  </StrictMode>,
