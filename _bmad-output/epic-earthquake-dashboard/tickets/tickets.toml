@@ -26,6 +26,7 @@ hitl = false
 risk = "medium"
 references = ["prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#uj-2--what-about-around-my-parents-town", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#alternate-flows", "prd — _bmad-output/epic-earthquake-dashboard/prd-epic-earthquake-dashboard/prd-epic-earthquake-dashboard.md#rules-edge-cases-and-failure-modes"]
 refine = true
+notes = ["From story 1: the backend rejects end > now, so the custom date picker must clamp an end date of today to the current time; and the first search that keeps earlier markers on screen (35% dimmed while loading) arrives here, so add the dimming test (story 1 could not reach that state)."]
 
 [[entry]]
 id = 3

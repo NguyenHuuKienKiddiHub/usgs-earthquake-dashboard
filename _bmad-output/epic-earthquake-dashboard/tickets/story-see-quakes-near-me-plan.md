@@ -3,14 +3,14 @@ title: 'See quakes near me — scaffold, USGS backend and first map'
 type: feature
 ticket: '1'
 created: '2026-12-01'
-status: in-progress
+status: built
 baseline_revision: 'd1be9929da18cbe7372ae922201d2db0248323a2'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/epic-earthquake-dashboard/tickets/story-see-quakes-near-me.md'
@@ -71,6 +71,20 @@ Live USGS facts checked this session (2026-12-01): `/count?format=geojson` → `
 - Given a fresh clone, when running `pnpm install && pnpm test && pnpm lint && pnpm typecheck`, then all pass with no request to `earthquake.usgs.gov`, and `pnpm dev` serves the app with its backend.
 - Given a commit message `bad message`, when committing, then the commit-msg hook rejects it.
 - Given the ticket's criteria 2–5 and 10–12, when the app runs in a browser, then each holds (the person checks the live run and writes NOTES.md, ticket Notes).
+
+## Review Triage Log
+
+Pass 1 (lens: quick) — high 0, medium 2, low 3, false 2, maybe-false 0.
+
+| # | Finding | Verdict | Route | Evidence / action |
+|---|---|---|---|---|
+| 1 | Live browser check (ticket Notes, HITL) not done before review | false | rejected | Names no code defect; it is the person's step, raised again at presentation |
+| 2 | `App.tsx` `runSearch`: stale world response overwrites circle result after "Use my location" | medium | patch | Confirmed: no request id, button enabled while loading; add request counter, drop stale responses |
+| 3 | `MapView.tsx` popup opens under panel/banners (panel z-index above map, no autoPan padding) | medium | patch | Confirmed in `styles.css` (`.map` z 0, `.panel`/`.overlays` above); add `autoPanPadding*` |
+| 4 | `styles.css` `.legend` overlaps attribution below ~520 px | low | patch | Confirmed fixed bottom-left at z 1000 with no narrow rule; direct CSS fix |
+| 5 | `App.test.tsx` dimming test never starts a second search | low | patch | Confirmed; test corrected |
+| 6 | "New search closes popup" test passes via `useMyLocation` clearing selection | false | rejected | In story 1 every new search after a result goes through `useMyLocation`, so the asserted behaviour is the real one; story 2 adds its own triggers and tests |
+| 7 | `usgsTime` drops milliseconds after ms-precision validation | low | rejected | Real only for direct API callers sending sub-second times; UI sends whole seconds; fix adds new rules |
 
 ## Design Notes
 
