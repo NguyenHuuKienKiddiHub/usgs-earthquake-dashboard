@@ -66,12 +66,18 @@ describe('toSearchRequest', () => {
 });
 
 describe('customBounds', () => {
-  it('clamps an end date of today to now', () => {
+  it('clamps an end date of today to now, floored to the minute so searches share the backend cache', () => {
     expect(customBounds('2026-11-25', '2026-12-01', NOW)).toEqual({
       start: '2026-11-24T17:00:00.000Z',
-      end: NOW.toISOString(),
+      end: '2026-12-01T14:04:00.000Z',
     });
     expect(localDay(NOW)).toBe('2026-12-01');
+  });
+
+  it('rejects years before 1900 (Chrome emits 0002, 0020, 0202 while the year is typed)', () => {
+    expect(customBounds('0202-11-01', '2026-11-20', NOW)).toBeNull();
+    expect(customBounds('1899-12-31', '2026-11-20', NOW)).toBeNull();
+    expect(customBounds('1900-01-01', '2026-11-20', NOW)).not.toBeNull();
   });
 
   it('keeps a future end date so the backend can reject it', () => {

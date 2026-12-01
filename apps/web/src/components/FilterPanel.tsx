@@ -1,7 +1,7 @@
 import type { Period } from '@quake/shared';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { COPY } from '../copy';
-import { MAG_MAX, MAG_MIN, RADIUS_MAX_KM, RADIUS_MIN_KM, type Filters } from '../filters';
+import { MAG_MAX, MAG_MIN, MIN_DAY, RADIUS_MAX_KM, RADIUS_MIN_KM, type Filters } from '../filters';
 import { formatCount } from '../format';
 
 /** Debounce per control (EXPERIENCE.md#interaction-primitives); presets and buttons are immediate. */
@@ -140,7 +140,7 @@ export function FilterPanel(props: FilterPanelProps) {
 function FieldMessage({ id, message }: { id: string; message: string | null }) {
   if (!message) return null;
   return (
-    <div className="field-error" id={id}>
+    <div className="field-error" id={id} role="alert">
       <span aria-hidden="true">⚠</span>
       <span>{message}</span>
     </div>
@@ -263,8 +263,10 @@ function TimeField(props: { filters: Filters; error: FieldError | null; onChange
             type="button"
             aria-pressed={period === option.value}
             onClick={() => {
+              if (option.value === period) return;
+              // A pending date edit travels with the period change instead of being dropped.
               debounced.cancel();
-              if (option.value !== period) props.onChange({ period: option.value });
+              props.onChange({ period: option.value, from: dates.from, to: dates.to });
             }}
           >
             {option.label}
@@ -280,6 +282,7 @@ function TimeField(props: { filters: Filters; error: FieldError | null; onChange
             <input
               id="date-from"
               type="date"
+              min={MIN_DAY}
               className={`input${startInvalid ? ' input-invalid' : ''}`}
               value={dates.from}
               aria-invalid={startInvalid || undefined}
@@ -294,6 +297,7 @@ function TimeField(props: { filters: Filters; error: FieldError | null; onChange
             <input
               id="date-to"
               type="date"
+              min={MIN_DAY}
               className={`input${endInvalid ? ' input-invalid' : ''}`}
               value={dates.to}
               aria-invalid={endInvalid || undefined}

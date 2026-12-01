@@ -41,11 +41,19 @@ export function nextRadius(radiusKm: number): number | null {
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+/**
+ * Earliest accepted custom day. Chrome emits a value per year keystroke (0002, 0020, 0202), so a
+ * pause mid-year would otherwise send a centuries-long range.
+ */
+export const MIN_DAY = '1900-01-01';
+const MIN_YEAR = 1900;
+
 /** Parses a `YYYY-MM-DD` local day; null if it is not a real calendar day. */
 function parseDay(value: string): { y: number; m: number; d: number } | null {
   const match = DAY.exec(value);
   if (!match) return null;
   const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (y < MIN_YEAR) return null;
   const date = new Date(y, m - 1, d);
   if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null;
   return { y, m, d };
@@ -59,7 +67,8 @@ export function localDay(date: Date): string {
 
 /**
  * Custom period bounds: From at 00:00 and To at 23:59:59 local time, as ISO instants.
- * A To of today is clamped to `now`, since the backend rejects an end in the future.
+ * A To of today is clamped to `now` floored to the minute: the backend rejects an end in the
+ * future, and a whole minute lets repeated searches share its 60 s cache.
  * Null until both days are complete.
  */
 export function customBounds(from: string, to: string, now: Date): { start: string; end: string } | null {
@@ -67,7 +76,7 @@ export function customBounds(from: string, to: string, now: Date): { start: stri
   const t = parseDay(to);
   if (!f || !t) return null;
   const start = new Date(f.y, f.m - 1, f.d, 0, 0, 0);
-  const end = to === localDay(now) ? now : new Date(t.y, t.m - 1, t.d, 23, 59, 59);
+  const end = to === localDay(now) ? new Date(Math.floor(now.getTime() / 60_000) * 60_000) : new Date(t.y, t.m - 1, t.d, 23, 59, 59);
   return { start: start.toISOString(), end: end.toISOString() };
 }
 

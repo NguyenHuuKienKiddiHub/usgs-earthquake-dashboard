@@ -150,20 +150,27 @@ function popupPadding(): { autoPanPaddingTopLeft: L.PointTuple; autoPanPaddingBo
   };
 }
 
+/** A single click waits this long so a double-click (zoom) can cancel it. */
+export const CLICK_DELAY_MS = 250;
+
 /**
  * Map clicks move the search point. While a popup is open, a click only closes it (Leaflet's
  * closePopupOnClick); the next click moves the point. Leaflet closes the popup on `preclick`, so
  * whether one was open is captured there, before `click`. Marker clicks do not bubble to the map,
- * and Leaflet fires no click after a drag, so panning never moves the point.
+ * and Leaflet fires no click after a drag, so panning never moves the point. Leaflet also fires
+ * `click` for each click of a double-click, so a click is delayed and `dblclick` cancels it:
+ * double-click zoom never moves the point or searches.
  */
 export function MapClicks({ popupOpen, onMapClick }: { popupOpen: boolean; onMapClick: (lat: number, lon: number) => void }) {
   const popupOpenRef = useRef(popupOpen);
   const popupWasOpen = useRef(false);
   const onMapClickRef = useRef(onMapClick);
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     popupOpenRef.current = popupOpen;
     onMapClickRef.current = onMapClick;
   });
+  useEffect(() => () => clearTimeout(pending.current), []);
 
   useMapEvents({
     preclick: () => {
@@ -176,7 +183,11 @@ export function MapClicks({ popupOpen, onMapClick }: { popupOpen: boolean; onMap
       }
       // worldCopyJump lets the visitor click a copy of the world east or west of ±180°.
       const { lat, lng } = e.latlng.wrap();
-      onMapClickRef.current(lat, lng);
+      clearTimeout(pending.current);
+      pending.current = setTimeout(() => onMapClickRef.current(lat, lng), CLICK_DELAY_MS);
+    },
+    dblclick: () => {
+      clearTimeout(pending.current);
     },
   });
   return null;

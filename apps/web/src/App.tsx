@@ -65,6 +65,7 @@ export function App() {
       if (!req) {
         // A search still in flight was for other filters: drop it and stop showing "Updating…".
         cancelInFlight();
+        setInvalid(null);
         setFetchState((prev) =>
           prev.status !== 'loading' ? prev : prev.previous ? { status: 'done', shown: prev.previous } : { status: 'idle' },
         );
@@ -132,6 +133,7 @@ export function App() {
     cancelInFlight(); // any search still in flight is now stale
     setView({ kind: 'locating' });
     setFetchState({ status: 'idle' });
+    setInvalid(null);
     setSelectedId(null);
     requestPosition();
   }, [cancelInFlight, requestPosition]);
@@ -209,7 +211,12 @@ export function App() {
   );
 
   // Hidden while a filter is invalid: its widen buttons would resend the rejected filter.
-  const showEmpty = !invalid && fetchState.status === 'done' && fetchState.shown.result.events.length === 0;
+  // Also hidden while the current filters cannot form a request (Custom without both dates): widening would send nothing.
+  const showEmpty =
+    !invalid &&
+    fetchState.status === 'done' &&
+    fetchState.shown.result.events.length === 0 &&
+    toSearchRequest(view, filters, new Date()) !== null;
   const fallbackBanner = COPY['banner.fallback'];
 
   return (
