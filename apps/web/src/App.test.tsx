@@ -976,6 +976,8 @@ describe('App — capped result (story 3)', () => {
     await new Promise((r) => setTimeout(r, 600));
     expect(backend.requests).toHaveLength(2);
     expect(params(backend.requests[1]!)).toMatchObject({ minMag: '3.2', maxMag: '10' });
+    expect(minInput()).toHaveValue(3.2);
+    expect(maxInput()).toHaveValue(10);
   });
 
   it('hides the narrow action when the complete-from magnitude is above Max', async () => {

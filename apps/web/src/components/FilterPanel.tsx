@@ -147,7 +147,10 @@ function FieldMessage({ id, message }: { id: string; message: string | null }) {
   );
 }
 
-/** Runs the latest `fn` `ms` after the last `schedule`; `cancel` drops a pending call. Cleared on unmount. */
+/**
+ * Runs the latest `fn` `ms` after the last `schedule`; `cancel` drops a pending call and says
+ * whether there was one. Cleared on unmount.
+ */
 function useDebounced<A extends unknown[]>(fn: (...args: A) => void, ms: number) {
   const fnRef = useRef(fn);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -159,9 +162,17 @@ function useDebounced<A extends unknown[]>(fn: (...args: A) => void, ms: number)
     () => ({
       schedule: (...args: A) => {
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => fnRef.current(...args), ms);
+        timer.current = setTimeout(() => {
+          timer.current = undefined;
+          fnRef.current(...args);
+        }, ms);
       },
-      cancel: () => clearTimeout(timer.current),
+      cancel: (): boolean => {
+        const pending = timer.current !== undefined;
+        clearTimeout(timer.current);
+        timer.current = undefined;
+        return pending;
+      },
     }),
     [ms],
   );
@@ -330,9 +341,15 @@ function MagnitudeField(props: {
   );
   const minInvalid = props.error?.field === 'minMag';
   const maxInvalid = props.error?.field === 'maxMag';
-  // Min or Max set from outside (the cap banner's narrow action) wins over a typed value still waiting.
+  // Min or Max set from outside (the cap banner's narrow action) wins over a typed value still
+  // waiting: the pending call is dropped and both inputs show what was actually searched.
   const { cancel } = debounced;
-  useEffect(() => cancel(), [props.minMag, props.maxMag, cancel]);
+  const { minMag, maxMag } = props;
+  useEffect(() => {
+    if (!cancel()) return;
+    setMin(String(minMag));
+    setMax(String(maxMag));
+  }, [minMag, maxMag, cancel, setMin, setMax]);
 
   const typed = (nextMin: string, nextMax: string) => {
     setMin(nextMin);
