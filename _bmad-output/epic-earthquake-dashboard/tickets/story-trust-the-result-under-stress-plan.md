@@ -8,9 +8,9 @@ baseline_revision: '1846e3dcfe8fe4cee7725e14c1aeb71f04513d9f'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/epic-earthquake-dashboard/ux-epic-earthquake-dashboard/EXPERIENCE.md'
@@ -89,6 +89,17 @@ context:
 ## Plan Change Log
 
 ## Review Triage Log
+
+Pass 1 (lens: quick) — high 0, medium 4, low 1, false 1, maybe-false 0.
+
+| # | Finding | Verdict | Route | Evidence / action |
+|---|---|---|---|---|
+| 1 | `FilterPanel.tsx` MagnitudeField: narrow during a pending typed Max leaves Max showing an unsearched value | medium | patch | Confirmed: effect cancels the typed call, Max `useLocal` never resyncs because `props.maxMag` did not change; reset local inputs on cancel |
+| 2 | `benchmark.ts` capped row not checked to be capped | medium | patch | Confirmed: prints `capped ? yes : no`, no exit code; OQ-1 evidence could be wrong |
+| 3 | `benchmark.ts` cached repeat can straddle a minute and miss, exit 0 | medium | patch | Confirmed: default clock, key rounded to the minute, `sameFetch` only printed |
+| 4 | `benchmark.ts` buffers all output, loses KR-2 tables on a later failure | medium | patch | Confirmed: `lines` written only at the end; capped query is the likeliest 504 |
+| 5 | Cap status/banner use `events.length` instead of literal "20,000"; extra variant when `completeFromMag` is null | false | rejected | When capped, the magnitude-filtered `/query` with `limit=20000` returns exactly 20,000, so the text is identical to EXPERIENCE.md in every reachable state; the null variant needs a capped result with no events, which cannot happen |
+| 6 | Try again after switching to an incomplete Custom range brings back a result for filters the panel no longer shows | low | rejected | Real but needs error state + Custom without dates + Try again; fixing it means new state rules for the no-request path |
 
 ## Design Notes
 
