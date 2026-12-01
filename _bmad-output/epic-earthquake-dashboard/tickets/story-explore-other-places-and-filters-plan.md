@@ -62,12 +62,12 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `apps/web/src/filters.ts` -- pure helpers: `Filters` type and defaults, `toSearchRequest(view, filters, now)` (custom local-day bounds, today-clamp), `describeFilters` for `empty.body`, `nextRadius` (100 → 300 → 1,000) -- testable without React
-- [ ] `apps/web/src/App.tsx` -- filters state; search on change with debounce per control; abort previous fetch; map click handling (popup-open rule, fallback → circle); invalid state keeps last result and records `{field, message}`; clear on next valid search
-- [ ] `apps/web/src/components/FilterPanel.tsx`, `src/components/EmptyCard.tsx`, `src/styles.css` -- radius slider (10–1,000, step 10, live label, disabled in world), time segmented control + From/To date inputs, magnitude min/max inputs (−1..10, step 0.1) + quick-pick chips, `point.hint`, field error styling `input-invalid` with message under the field, empty card -- per DESIGN.md and the mockup
-- [ ] `apps/web/src/components/MapView.tsx` -- `onMapClick(lat, lon)` prop via `useMapEvents`; not fired while a popup is open (close only)
-- [ ] `apps/web/src/copy.ts` -- `status.not-applied`, `empty.title`, `empty.body`, `empty.widen-radius`, `empty.widen-time`
-- [ ] `apps/web/src/filters.test.ts`, `apps/web/src/App.test.tsx` -- matrix rows, debounce timings (fake timers), latest-only with a slow first response, dimming with previous markers present (story 1 note), backend 400 shown under the right field, empty card buttons
+- [x] `apps/web/src/filters.ts` -- pure helpers: `Filters` type and defaults, `toSearchRequest(view, filters, now)` (custom local-day bounds, today-clamp), `describeFilters` for `empty.body`, `nextRadius` (100 → 300 → 1,000) -- testable without React
+- [x] `apps/web/src/App.tsx` -- filters state; search on change with debounce per control; abort previous fetch; map click handling (popup-open rule, fallback → circle); invalid state keeps last result and records `{field, message}`; clear on next valid search
+- [x] `apps/web/src/components/FilterPanel.tsx`, `src/components/EmptyCard.tsx`, `src/styles.css` -- radius slider (10–1,000, step 10, live label, disabled in world), time segmented control + From/To date inputs, magnitude min/max inputs (−1..10, step 0.1) + quick-pick chips, `point.hint`, field error styling `input-invalid` with message under the field, empty card -- per DESIGN.md and the mockup
+- [x] `apps/web/src/components/MapView.tsx` -- `onMapClick(lat, lon)` prop via `useMapEvents`; not fired while a popup is open (close only)
+- [x] `apps/web/src/copy.ts` -- `status.not-applied`, `empty.title`, `empty.body`, `empty.widen-radius`, `empty.widen-time`
+- [x] `apps/web/src/filters.test.ts`, `apps/web/src/App.test.tsx` -- matrix rows, debounce timings (fake timers), latest-only with a slow first response, dimming with previous markers present (story 1 note), backend 400 shown under the right field, empty card buttons
 - [ ] `NOTES.md` -- not needed unless a manual check is done
 
 **Acceptance Criteria:**
@@ -75,6 +75,14 @@ context:
 - Given `pnpm test && pnpm lint && pnpm typecheck && pnpm build`, then all pass.
 
 ## Implementation Notes
+
+- `api.ts`: `SearchRequest` gained optional `start`/`end`; `searchUrl` skips undefined values. No server or shared change was needed.
+- Control ranges (10–1,000 km, −1..10) are local constants in `filters.ts`, asserted equal to the shared contract in `filters.test.ts`. Importing them from `@quake/shared` at runtime pulled zod into the browser bundle (+81 kB raw, +24 kB gzip), so the web app keeps importing types only.
+- Popup-open rule: `MapClicks` (exported from `MapView.tsx`) records on Leaflet's `preclick` whether a popup was open and skips that `click`; clicks are wrapped to −180..180 (`worldCopyJump`). Tested in jsdom with a real Leaflet map (`MapView.test.tsx`).
+- The radius value label is a `<span>`, not `<output>`: `<output>` is an implicit live region and would also break the "only one status region" checks.
+- A 400 keeps the last valid result (`Shown` carries the result with the view and filters it was searched with, so the empty card describes what was actually searched); any other failure clears the field error and shows the story 1 error status.
+- App tests use a backend stand-in that validates with the shared `parseSearchQuery`, so 400 messages and fields in the tests are the contract's own.
+- Live smoke (2026-12-01, against the already-running local backend): UI-built requests for a custom range ending today (200), From after To (400 `start`), Min > Max (400 `minMag`), Min −2 (400 `minMag`), 300 km / 30 days / M3.5+ (200). Browser manual checks are still for the human.
 
 ## Plan Change Log
 
