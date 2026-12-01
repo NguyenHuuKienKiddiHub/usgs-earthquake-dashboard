@@ -504,6 +504,17 @@ input[type='range']:disabled {
   color: var(--error-ink);
 }
 
+/* The banner's single action: a white button in the banner's ink. */
+.banner-action {
+  flex: none;
+  background: var(--surface);
+  color: inherit;
+}
+
+.banner-action:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
 /* Legend bottom left; scale bar and attribution bottom right (Leaflet controls). */
 .legend {
   position: absolute;

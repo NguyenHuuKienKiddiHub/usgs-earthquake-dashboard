@@ -21,6 +21,9 @@ export const COPY = {
     strong: 'worldwide',
     after: ' — click the map to pick a point.',
   },
+  'banner.error':
+    'Live data from USGS is unavailable right now. Nothing is shown rather than out-of-date data.',
+  'banner.error.action': 'Try again',
   'empty.title': 'No earthquakes found',
   'empty.widen-time': 'Last 30 days',
   'popup.link': 'View on USGS ↗',
@@ -32,6 +35,37 @@ export const COPY = {
 /** `status.result`: **{n} earthquake(s)** · data as of {HH:MM:SS} */
 export function statusResult(count: string, singular: boolean, time: string) {
   return { strong: `${count} ${singular ? 'earthquake' : 'earthquakes'}`, rest: ` · data as of ${time}` };
+}
+
+/** `status.capped`: **20,000 of {total} earthquakes** · data as of {HH:MM:SS} */
+export function statusCapped(shown: string, total: string, time: string) {
+  return { strong: `${shown} of ${total} earthquakes`, rest: ` · data as of ${time}` };
+}
+
+/** A run of banner text; `strong` runs are rendered bold. */
+export interface Segment {
+  text: string;
+  strong?: boolean;
+}
+
+/**
+ * `banner.cap`: Showing the **20,000 strongest** of **{total}** — complete from **M{m}** up.
+ * Without a complete-from magnitude (no events at all) the sentence ends after the total.
+ */
+export function capBanner(shown: string, total: string, mag: string | null): Segment[] {
+  const head: Segment[] = [
+    { text: 'Showing the ' },
+    { text: `${shown} strongest`, strong: true },
+    { text: ' of ' },
+    { text: total, strong: true },
+  ];
+  if (mag === null) return [...head, { text: '.' }];
+  return [...head, { text: ' — complete from ' }, { text: mag, strong: true }, { text: ' up.' }];
+}
+
+/** `banner.cap.action`: Show only M{m}+ (complete) */
+export function capAction(mag: string): string {
+  return `Show only ${mag}+ (complete)`;
 }
 
 /** `empty.body`: No earthquakes {filters}. Try a wider radius or a longer period. */

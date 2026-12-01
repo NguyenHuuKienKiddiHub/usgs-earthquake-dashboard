@@ -330,6 +330,9 @@ function MagnitudeField(props: {
   );
   const minInvalid = props.error?.field === 'minMag';
   const maxInvalid = props.error?.field === 'maxMag';
+  // Min or Max set from outside (the cap banner's narrow action) wins over a typed value still waiting.
+  const { cancel } = debounced;
+  useEffect(() => cancel(), [props.minMag, props.maxMag, cancel]);
 
   const typed = (nextMin: string, nextMax: string) => {
     setMin(nextMin);

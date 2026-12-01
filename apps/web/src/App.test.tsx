@@ -345,7 +345,14 @@ const FETCHED_AT = '2026-12-01T14:04:10.000Z';
  * 400 `{error, field}` or a result. `answer` may pick the events or hold the response at a gate.
  */
 function mockBackend(
-  answer: (params: URLSearchParams) => { events?: SlimEvent[]; gate?: Promise<void>; status?: number } = () => ({}),
+  answer: (params: URLSearchParams) => {
+    events?: SlimEvent[];
+    gate?: Promise<void>;
+    status?: number;
+    total?: number;
+    capped?: boolean;
+    completeFromMag?: number | null;
+  } = () => ({}),
 ) {
   const requests: URL[] = [];
   const aborted: boolean[] = [];
@@ -355,11 +362,19 @@ function mockBackend(
       const i = requests.push(url) - 1;
       const parsed = parseSearchQuery(Object.fromEntries(url.searchParams));
       if (!parsed.ok) return HttpResponse.json(parsed.error, { status: 400 });
-      const { events = sampleEvents, gate, status } = answer(url.searchParams);
+      const { events = sampleEvents, gate, status, total, capped = false, completeFromMag = null } = answer(
+        url.searchParams,
+      );
       if (gate) await gate;
       if (status) return HttpResponse.json({ error: 'USGS unavailable' }, { status });
       aborted[i] = request.signal.aborted;
-      return HttpResponse.json({ events, total: events.length, fetchedAt: FETCHED_AT, capped: false });
+      return HttpResponse.json({
+        events,
+        total: total ?? events.length,
+        fetchedAt: FETCHED_AT,
+        capped,
+        completeFromMag,
+      });
     }),
   );
   return { requests, aborted };
@@ -819,7 +834,9 @@ describe('App — second review fixes (story 2)', () => {
     fireEvent.click(screen.getByRole('button', { name: '30 days' }));
     await waitFor(() => expect(status()).toHaveTextContent('No data shown · USGS unavailable'));
     expect(status()).not.toHaveTextContent('filters not applied');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // The only alert is the USGS error banner (story 3), not a field message.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Live data from USGS is unavailable right now.');
   });
 
   it('a 502 after a 400 clears the field message', async () => {
@@ -832,7 +849,9 @@ describe('App — second review fixes (story 2)', () => {
     fail = true;
     fireEvent.change(minInput(), { target: { value: '3' } });
     await waitFor(() => expect(status()).toHaveTextContent('No data shown · USGS unavailable'), { timeout: 2000 });
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // The only alert is the USGS error banner (story 3), not the field message.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Magnitude must be between');
     expect(minInput()).not.toHaveClass('input-invalid');
     expect(status()).not.toHaveTextContent('filters not applied');
   });
@@ -882,5 +901,174 @@ describe('App — second review fixes (story 2)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     geo.allow(35.68, 139.69);
     expect(status()).not.toHaveTextContent('filters not applied');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Story 3: capped results and USGS outages.
+// ---------------------------------------------------------------------------------------------
+
+/** Answers a capped result while `minMag` is below `completeFrom`, an uncapped one from there up. */
+function mockCapped(opts: { total?: number; completeFrom?: number } = {}) {
+  const total = opts.total ?? 142_264;
+  const completeFrom = opts.completeFrom ?? 3.2;
+  return mockBackend((p) => {
+    const capped = Number(p.get('minMag')) < completeFrom;
+    return capped ? { events: sampleEvents, total, capped: true, completeFromMag: completeFrom } : {};
+  });
+}
+
+const capBanner = () => screen.queryByText((_, el) => el?.classList.contains('banner-warn') ?? false);
+
+describe('App — capped result (story 3)', () => {
+  it('shows both exact counts with separators in the status and the warning banner', async () => {
+    const backend = mockCapped();
+    const geo = stubGeolocation();
+    render(<App />);
+    geo.allow(35.681236, 139.767125);
+    // The mock answers 2 events for a total of 142,264; the app shows the counts it got.
+    await waitFor(() => expect(status()).toHaveTextContent('2 of 142,264 earthquakes · data as of 21:04:10'));
+    const banner = capBanner()!;
+    expect(banner).toHaveAttribute('role', 'status');
+    expect(banner).toHaveTextContent('Showing the 2 strongest of 142,264 — complete from M3.2 up.');
+    expect(within(banner).getByText('142,264').tagName).toBe('STRONG');
+    expect(within(banner).getByText('M3.2').tagName).toBe('STRONG');
+    expect(within(banner).getByRole('button', { name: 'Show only M3.2+ (complete)' })).toBeInTheDocument();
+    expect(markers()).toHaveLength(2);
+    expect(backend.requests).toHaveLength(1);
+  });
+
+  it('counts above 999 carry thousands separators in both the status and the banner', async () => {
+    const many = Array.from({ length: 1_200 }, (_, i) => ({ ...sampleEvents[1]!, id: `e${i}` }));
+    mockBackend(() => ({ events: many, total: 142_264, capped: true, completeFromMag: 3.2 }));
+    const geo = stubGeolocation();
+    render(<App />);
+    geo.allow(35.681236, 139.767125);
+    await waitFor(() => expect(status()).toHaveTextContent('1,200 of 142,264 earthquakes · data as of 21:04:10'));
+    expect(capBanner()).toHaveTextContent('Showing the 1,200 strongest of 142,264 — complete from M3.2 up.');
+  });
+
+  it('the narrow action sets Min to the complete-from magnitude, keeps Max, searches at once, and the banner goes', async () => {
+    const backend = mockCapped();
+    const geo = stubGeolocation();
+    render(<App />);
+    geo.allow(35.681236, 139.767125);
+    await waitFor(() => expect(capBanner()).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show only M3.2+ (complete)' }));
+    await waitFor(() => expect(backend.requests).toHaveLength(2));
+    expect(params(backend.requests[1]!)).toMatchObject({ minMag: '3.2', maxMag: '10' });
+    expect(minInput()).toHaveValue(3.2);
+    expect(maxInput()).toHaveValue(10);
+    await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes · data as of 21:04:10'));
+    expect(capBanner()).not.toBeInTheDocument();
+  });
+
+  it('the narrow action wins over a typed magnitude still waiting for its debounce', async () => {
+    const backend = mockCapped();
+    const geo = stubGeolocation();
+    render(<App />);
+    geo.allow(35.681236, 139.767125);
+    await waitFor(() => expect(capBanner()).toBeInTheDocument());
+
+    fireEvent.change(maxInput(), { target: { value: '9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show only M3.2+ (complete)' }));
+    await new Promise((r) => setTimeout(r, 600));
+    expect(backend.requests).toHaveLength(2);
+    expect(params(backend.requests[1]!)).toMatchObject({ minMag: '3.2', maxMag: '10' });
+  });
+
+  it('hides the narrow action when the complete-from magnitude is above Max', async () => {
+    const backend = mockBackend(() => ({ events: sampleEvents, total: 25_000, capped: true, completeFromMag: 10 }));
+    const geo = stubGeolocation();
+    render(<App />);
+    geo.allow(35.681236, 139.767125);
+    await waitFor(() => expect(capBanner()).toBeInTheDocument());
+    expect(within(capBanner()!).getByRole('button', { name: 'Show only M10.0+ (complete)' })).toBeInTheDocument();
+
+    fireEvent.change(maxInput(), { target: { value: '9.5' } });
+    await waitFor(() => expect(backend.requests).toHaveLength(2), { timeout: 2000 });
+    await waitFor(() => expect(within(capBanner()!).queryByRole('button')).not.toBeInTheDocument());
+    expect(capBanner()).toHaveTextContent('complete from M10.0 up.');
+  });
+
+  it('no cap banner when the result is not capped', async () => {
+    await openNearMe();
+    expect(capBanner()).not.toBeInTheDocument();
+  });
+});
+
+describe('App — USGS unavailable (story 3)', () => {
+  const errorBanner = () => screen.queryByRole('alert');
+
+  it.each([502, 504])('a %i removes all markers, keeps the circle and shows the error banner with Try again', async (code) => {
+    let fail = false;
+    await openNearMe(mockBackend(() => (fail ? { status: code } : {})));
+    expect(markers()).toHaveLength(2);
+    fail = true;
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }));
+
+    await waitFor(() => expect(status()).toHaveTextContent('No data shown · USGS unavailable'));
+    expect(markers()).toHaveLength(0);
+    expect(JSON.parse(map().getAttribute('data-area')!)).toMatchObject({ kind: 'circle', radiusKm: 100 });
+    expect(errorBanner()).toHaveTextContent(
+      'Live data from USGS is unavailable right now. Nothing is shown rather than out-of-date data.',
+    );
+    expect(within(errorBanner()!).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('Try again repeats the identical request and shows the result when USGS is back', async () => {
+    let fail = false;
+    const backend = mockBackend(() => (fail ? { status: 502 } : {}));
+    await openNearMe(backend);
+    fail = true;
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }));
+    await waitFor(() => expect(errorBanner()).toBeInTheDocument());
+    const failed = backend.requests[1]!;
+
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(backend.requests).toHaveLength(3));
+    expect(backend.requests[2]!.toString()).toBe(failed.toString());
+    await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes · data as of 21:04:10'));
+    expect(errorBanner()).not.toBeInTheDocument();
+    expect(markers()).toHaveLength(2);
+  });
+
+  it('Try again that fails again shows the error banner again', async () => {
+    let fail = false;
+    const backend = mockBackend(() => (fail ? { status: 504 } : {}));
+    await openNearMe(backend);
+    fail = true;
+    fireEvent.click(screen.getByRole('button', { name: '24 h' }));
+    await waitFor(() => expect(errorBanner()).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(backend.requests).toHaveLength(3));
+    await waitFor(() => expect(errorBanner()).toBeInTheDocument());
+    expect(markers()).toHaveLength(0);
+  });
+
+  it('offline (the request itself fails) behaves the same, and Try again recovers', async () => {
+    const backend = await openNearMe();
+    const offline: URL[] = [];
+    apiServer.use(
+      http.get('*/api/earthquakes', ({ request }) => {
+        offline.push(new URL(request.url));
+        return HttpResponse.error();
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }));
+    await waitFor(() => expect(status()).toHaveTextContent('No data shown · USGS unavailable'));
+    expect(markers()).toHaveLength(0);
+    expect(errorBanner()).toHaveTextContent('Live data from USGS is unavailable right now.');
+
+    // Back online: drop the failing handler; Try again sends the same request to the backend mock.
+    apiServer.resetHandlers();
+    mockBackend();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(markers()).toHaveLength(2));
+    expect(errorBanner()).not.toBeInTheDocument();
+    expect(offline).toHaveLength(1);
+    expect(backend.requests).toHaveLength(1);
   });
 });

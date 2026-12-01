@@ -1,15 +1,15 @@
 import type { SearchResult } from '@quake/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, fetchEarthquakes } from './api';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, fetchEarthquakes, type SearchRequest } from './api';
 import { Banner } from './components/Banner';
 import { EmptyCard } from './components/EmptyCard';
 import { FilterPanel, type FieldError } from './components/FilterPanel';
 import { Legend } from './components/Legend';
 import { LocationCard } from './components/LocationCard';
 import { MapView, type SearchArea } from './components/MapView';
-import { COPY, statusResult } from './copy';
+import { capAction, capBanner, COPY, statusCapped, statusResult } from './copy';
 import { DEFAULT_FILTERS, describeFilters, nextRadius, toSearchRequest, type Filters, type View } from './filters';
-import { formatClock, formatCoords, formatCount } from './format';
+import { formatClock, formatCoords, formatCount, formatMag } from './format';
 
 /** No position within 5 s after the visitor allows → fallback. The browser starts this timer only once permission is granted. */
 export const LOCATION_TIMEOUT_MS = 5000;
@@ -25,7 +25,15 @@ type FetchState =
   | { status: 'idle' }
   | { status: 'loading'; previous: Shown | null }
   | { status: 'done'; shown: Shown }
+  /** USGS errored, timed out or the request failed: no markers, nothing older than the TTL (C2). */
   | { status: 'error' };
+
+/** A request exactly as sent, with the view and filters it came from; Try again resends it unchanged. */
+interface Sent {
+  req: SearchRequest;
+  view: View;
+  filters: Filters;
+}
 
 const shownOf = (s: FetchState): Shown | null =>
   s.status === 'done' ? s.shown : s.status === 'loading' ? s.previous : null;
@@ -51,6 +59,8 @@ export function App() {
   // Only the current request may update state; an older one is aborted and its response dropped.
   const requestId = useRef(0);
   const inFlight = useRef<AbortController | null>(null);
+  // The last request sent, so Try again repeats exactly what failed (not the filters as they are now).
+  const lastSent = useRef<Sent | null>(null);
 
   const cancelInFlight = useCallback(() => {
     requestId.current += 1;
@@ -58,20 +68,10 @@ export function App() {
     inFlight.current = null;
   }, []);
 
-  const runSearch = useCallback(
-    async (searchView: View, searchFilters: Filters) => {
-      // Locating, or a custom range still being entered: nothing to send yet.
-      const req = toSearchRequest(searchView, searchFilters, new Date());
-      if (!req) {
-        // A search still in flight was for other filters: drop it and stop showing "Updating…".
-        cancelInFlight();
-        setInvalid(null);
-        setFetchState((prev) =>
-          prev.status !== 'loading' ? prev : prev.previous ? { status: 'done', shown: prev.previous } : { status: 'idle' },
-        );
-        return;
-      }
+  const send = useCallback(
+    async ({ req, view: searchView, filters: searchFilters }: Sent) => {
       cancelInFlight();
+      lastSent.current = { req, view: searchView, filters: searchFilters };
       const id = requestId.current;
       const controller = new AbortController();
       inFlight.current = controller;
@@ -91,7 +91,8 @@ export function App() {
             prev.status === 'loading' && prev.previous ? { status: 'done', shown: prev.previous } : { status: 'idle' },
           );
         } else {
-          // The USGS-unavailable banner and retry are story 3; here the status line says no data is shown.
+          // USGS error or timeout (502/504), any other failure, or offline (fetch rejects):
+          // all markers go, the error banner offers Try again (R8, FR-12).
           setInvalid(null);
           setFetchState({ status: 'error' });
         }
@@ -101,6 +102,29 @@ export function App() {
     },
     [cancelInFlight],
   );
+
+  const runSearch = useCallback(
+    async (searchView: View, searchFilters: Filters) => {
+      // Locating, or a custom range still being entered: nothing to send yet.
+      const req = toSearchRequest(searchView, searchFilters, new Date());
+      if (!req) {
+        // A search still in flight was for other filters: drop it and stop showing "Updating…".
+        cancelInFlight();
+        setInvalid(null);
+        setFetchState((prev) =>
+          prev.status !== 'loading' ? prev : prev.previous ? { status: 'done', shown: prev.previous } : { status: 'idle' },
+        );
+        return;
+      }
+      await send({ req, view: searchView, filters: searchFilters });
+    },
+    [cancelInFlight, send],
+  );
+
+  /** Try again: resend the request that failed, unchanged. */
+  const retry = () => {
+    if (lastSent.current) void send(lastSent.current);
+  };
 
   const requestPosition = useCallback(() => {
     const fallback = () => {
@@ -205,7 +229,7 @@ export function App() {
     </>
   ) : (
     <>
-      {result && <StatusResult result={result} />}
+      {result && (result.capped ? <StatusCapped result={result} /> : <StatusResult result={result} />)}
       {notApplied}
     </>
   );
@@ -218,6 +242,8 @@ export function App() {
     fetchState.shown.result.events.length === 0 &&
     toSearchRequest(view, filters, new Date()) !== null;
   const fallbackBanner = COPY['banner.fallback'];
+  // Capped (C3): both exact numbers and the magnitude from which the result is complete.
+  const capped = fetchState.status === 'done' && fetchState.shown.result.capped ? fetchState.shown : null;
 
   return (
     <div className="app">
@@ -261,6 +287,12 @@ export function App() {
             {fallbackBanner.after}
           </Banner>
         )}
+        {capped && <CapBanner shown={capped} onNarrow={(minMag) => changeFilters({ minMag })} />}
+        {fetchState.status === 'error' && (
+          <Banner tone="error" action={{ label: COPY['banner.error.action'], onClick: retry }}>
+            {COPY['banner.error']}
+          </Banner>
+        )}
       </div>
 
       <MapView
@@ -277,6 +309,40 @@ export function App() {
       <Legend />
       {tilesFailed && <div className="tiles-note">{COPY['tiles.failed']}</div>}
     </div>
+  );
+}
+
+function StatusCapped({ result }: { result: SearchResult }) {
+  const { strong, rest } = statusCapped(
+    formatCount(result.events.length),
+    formatCount(result.total),
+    formatClock(new Date(result.fetchedAt)),
+  );
+  return (
+    <>
+      <strong>{strong}</strong>
+      <span className="status-time">{rest}</span>
+    </>
+  );
+}
+
+/**
+ * `banner.cap` with its narrow action. The action sets Min to the complete-from magnitude (Max
+ * unchanged); it is hidden when that would put Min above Max, which no valid search allows.
+ */
+function CapBanner({ shown, onNarrow }: { shown: Shown; onNarrow: (minMag: number) => void }) {
+  const { result, filters } = shown;
+  const from = result.completeFromMag;
+  const mag = from === null ? null : formatMag(from);
+  const segments = capBanner(formatCount(result.events.length), formatCount(result.total), mag);
+  const action =
+    from !== null && mag !== null && from <= filters.maxMag
+      ? { label: capAction(mag), onClick: () => onNarrow(from) }
+      : undefined;
+  return (
+    <Banner tone="warn" action={action}>
+      {segments.map((seg, i) => (seg.strong ? <strong key={i}>{seg.text}</strong> : <Fragment key={i}>{seg.text}</Fragment>))}
+    </Banner>
   );
 }
 

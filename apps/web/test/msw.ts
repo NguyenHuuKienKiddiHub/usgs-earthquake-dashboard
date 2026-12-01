@@ -43,6 +43,7 @@ export function mockSearch(
         total: sampleEvents.length,
         fetchedAt: '2026-12-01T14:04:10.000Z',
         capped: false,
+        completeFromMag: null,
         ...result,
       });
     }),
