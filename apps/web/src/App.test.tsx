@@ -622,7 +622,7 @@ describe('App — invalid filters show the backend message under the field (stor
     expect(requests).toHaveLength(2);
     expect(screen.getByLabelText('From')).toHaveClass('input-invalid');
     expect(screen.getByLabelText('From')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByLabelText('To')).not.toHaveClass('input-invalid');
+    expect(screen.getByLabelText('To')).toHaveClass('input-invalid');
     expect(status()).toHaveTextContent('2 earthquakes · data as of 21:04:10 · filters not applied');
     expect(markers()).toHaveLength(2);
     expect(map()).toHaveAttribute('data-loading', 'false');
@@ -632,6 +632,7 @@ describe('App — invalid filters show the backend message under the field (stor
       timeout: 2000,
     });
     expect(screen.getByLabelText('From')).not.toHaveClass('input-invalid');
+    expect(screen.getByLabelText('To')).not.toHaveClass('input-invalid');
     expect(status()).toHaveTextContent('2 earthquakes · data as of 21:04:10');
     expect(status()).not.toHaveTextContent('filters not applied');
   });
@@ -714,5 +715,65 @@ describe('App — empty result card (story 2)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Last 30 days' }));
     await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes'));
     expect(screen.queryByText('No earthquakes found')).not.toBeInTheDocument();
+  });
+});
+
+describe('App — review fixes (story 2)', () => {
+  it('picking Custom with no dates drops the in-flight preset search and stops "Updating…"', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const stale = { ...sampleEvents[0]!, id: 'stale-24h' };
+    const backend = mockBackend((p) => (p.get('period') === '24h' ? { events: [stale], gate } : {}));
+    await openNearMe(backend);
+
+    fireEvent.click(screen.getByRole('button', { name: '24 h' }));
+    await waitFor(() => expect(backend.requests).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
+    expect(status()).toHaveTextContent('2 earthquakes · data as of 21:04:10');
+    expect(map()).toHaveAttribute('data-loading', 'false');
+
+    release();
+    await waitFor(() => expect(backend.aborted[1]).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('button', { name: 'marker stale-24h' })).not.toBeInTheDocument();
+    expect(markers()).toHaveLength(2);
+  });
+
+  it('a cleared date is not silently replaced by the last complete range on the next change', async () => {
+    const { requests } = await openNearMe();
+    await userEvent.click(screen.getByRole('button', { name: 'Custom' }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-11-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2025-11-20' } });
+    await waitFor(() => expect(requests).toHaveLength(2), { timeout: 2000 });
+    await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes'));
+
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '' } });
+    await new Promise((r) => setTimeout(r, 500)); // past the typing debounce
+    fireEvent.click(screen.getByRole('button', { name: 'Strong (4.5+)' }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(requests).toHaveLength(2); // incomplete custom range: nothing is sent
+    expect(status()).not.toHaveTextContent('Updating…');
+  });
+
+  it('hides the empty card while a filter is invalid', async () => {
+    await openNearMe(mockBackend(() => ({ events: [] })));
+    expect(screen.getByText('No earthquakes found')).toBeInTheDocument();
+    fireEvent.change(minInput(), { target: { value: '-2' } });
+    await screen.findByText('Magnitude must be between −1 and 10', {}, { timeout: 2000 });
+    expect(screen.queryByText('No earthquakes found')).not.toBeInTheDocument();
+    expect(status()).toHaveTextContent('0 earthquakes · data as of 21:04:10 · filters not applied');
+  });
+
+  it('without a previous result, the not-applied text has no leading separator', async () => {
+    apiServer.use(
+      http.get('*/api/earthquakes', () =>
+        HttpResponse.json({ error: 'Magnitude must be between −1 and 10', field: 'minMag' }, { status: 400 }),
+      ),
+    );
+    const geo = stubGeolocation();
+    render(<App />);
+    geo.fail(1);
+    await screen.findByText('Magnitude must be between −1 and 10');
+    expect(status().textContent).toBe('filters not applied');
   });
 });

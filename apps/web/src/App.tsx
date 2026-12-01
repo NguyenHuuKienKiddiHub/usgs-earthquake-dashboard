@@ -62,7 +62,14 @@ export function App() {
     async (searchView: View, searchFilters: Filters) => {
       // Locating, or a custom range still being entered: nothing to send yet.
       const req = toSearchRequest(searchView, searchFilters, new Date());
-      if (!req) return;
+      if (!req) {
+        // A search still in flight was for other filters: drop it and stop showing "Updating…".
+        cancelInFlight();
+        setFetchState((prev) =>
+          prev.status !== 'loading' ? prev : prev.previous ? { status: 'done', shown: prev.previous } : { status: 'idle' },
+        );
+        return;
+      }
       cancelInFlight();
       const id = requestId.current;
       const controller = new AbortController();
@@ -179,7 +186,12 @@ export function App() {
         ? { kind: 'world' }
         : null;
 
-  const notApplied = invalid ? <span className="status-invalid">{COPY['status.not-applied']}</span> : null;
+  // Without a count to follow, the text drops its leading " · " separator.
+  const notApplied = invalid ? (
+    <span className="status-invalid">
+      {result ? COPY['status.not-applied'] : COPY['status.not-applied'].replace(/^ · /, '')}
+    </span>
+  ) : null;
   const status = locating ? (
     COPY['status.locating']
   ) : loading ? (
@@ -196,7 +208,8 @@ export function App() {
     </>
   );
 
-  const showEmpty = fetchState.status === 'done' && fetchState.shown.result.events.length === 0;
+  // Hidden while a filter is invalid: its widen buttons would resend the rejected filter.
+  const showEmpty = !invalid && fetchState.status === 'done' && fetchState.shown.result.events.length === 0;
   const fallbackBanner = COPY['banner.fallback'];
 
   return (

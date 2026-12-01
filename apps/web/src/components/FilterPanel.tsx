@@ -1,7 +1,7 @@
 import type { Period } from '@quake/shared';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { COPY } from '../copy';
-import { isDay, MAG_MAX, MAG_MIN, RADIUS_MAX_KM, RADIUS_MIN_KM, type Filters } from '../filters';
+import { MAG_MAX, MAG_MIN, RADIUS_MAX_KM, RADIUS_MIN_KM, type Filters } from '../filters';
 import { formatCount } from '../format';
 
 /** Debounce per control (EXPERIENCE.md#interaction-primitives); presets and buttons are immediate. */
@@ -238,15 +238,17 @@ function TimeField(props: { filters: Filters; error: FieldError | null; onChange
   );
   const debounced = useDebounced((from: string, to: string) => props.onChange({ from, to }), TYPING_DEBOUNCE_MS);
   const custom = period === 'custom';
-  const startInvalid = props.error?.field === 'start';
-  const endInvalid = props.error?.field === 'end';
+  // A date error marks both date fields (EXPERIENCE.md Flow 2); the message shows once under them.
+  const datesInvalid = props.error?.field === 'start' || props.error?.field === 'end';
+  const startInvalid = datesInvalid;
+  const endInvalid = datesInvalid;
 
   const setDate = (key: 'from' | 'to', value: string) => {
     const next = { ...dates, [key]: value };
     setDates(next);
-    // Search only once both days are complete; until then the field just waits.
-    if (isDay(next.from) && isDay(next.to)) debounced.schedule(next.from, next.to);
-    else debounced.cancel();
+    // Always pushed as typed, so App never searches a range the inputs no longer show;
+    // toSearchRequest sends nothing until both days are complete.
+    debounced.schedule(next.from, next.to);
   };
 
   return (
