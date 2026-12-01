@@ -28,6 +28,7 @@ Web map dashboard of USGS earthquakes with area, time and magnitude filters; the
 - Test: `pnpm test` (all Vitest projects; `pnpm exec vitest run --project server|web|shared` for one). Lint: `pnpm lint`. Typecheck: `pnpm typecheck`. Build: `pnpm build`.
 - Search endpoint: `GET /api/earthquakes?mode=circle|world&lat&lon&radiusKm&period=24h|7d|30d|custom&start&end&minMag&maxMag`; contract in `packages/shared/src/search.ts`.
 - Backend tests mock USGS (MSW); never let unit or API tests hit the live USGS API.
+- Hand-run only, against the **live** USGS API (never in `pnpm test` or CI): `pnpm bench` (KR-2 latency p95, cached repeat, capped payload size) and `pnpm contract` (KR-1: backend ids and total vs direct USGS `/query` and `/count`). Each prints Markdown to paste into `NOTES.md` and exits non-zero on a failed request or mismatch. Sources in `apps/server/scripts/`.
 
 ## Conventions that differ from defaults
 

@@ -32,3 +32,7 @@ Run by Claude through Claude in Chrome on the person's Chrome (location blocked)
 - **Custom range ending today** — To 01/12/2026; accepted (no future-date error), 0 earthquakes, empty card describing "from 25 Nov 2026 to 1 Dec 2026" with only "Widen to 1,000 km" (no "Last 30 days" for Custom).
 - **Radius slider** — dragged to 950 km; the circle refitted and 3 earthquakes showed; no request to `earthquake.usgs.gov` in the tab's network log after tracking started.
 - **Cosmetic, not fixed** — at the opening world zoom on a tall window, grey bands show above and below the map tiles (the world is shorter than the viewport at zoom 2).
+
+## 2026-12-01 — Story 3 (trust the result under stress)
+
+- **Pending (person)** — run `pnpm bench` and `pnpm contract` against the live USGS API and paste the printed Markdown tables here as "checked X, saw Y" (KR-1 from the contract check; KR-2 latency p95 and cached repeat from the benchmark). Also record **OQ-1**: the capped (20,000-event) payload size from the benchmark's "capped payload" table, against the ≤ 3 MB target.
