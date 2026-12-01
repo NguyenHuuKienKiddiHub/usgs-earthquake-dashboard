@@ -485,3 +485,10 @@ input {
     max-height: calc(100% - 2 * var(--map-inset) - 80px);
   }
 }
+
+/* Narrow screens: lift the legend above the attribution, scale bar and tiles note so it never covers them. */
+@media (max-width: 559.98px) {
+  .legend {
+    bottom: 96px;
+  }
+}

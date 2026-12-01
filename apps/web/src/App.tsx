@@ -46,14 +46,19 @@ export function App() {
   const [collapsed, setCollapsed] = useState(startsCollapsed);
   const [tilesFailed, setTilesFailed] = useState(false);
 
+  // Only the current request may update state; a response from an older one is dropped.
+  const requestId = useRef(0);
+
   const runSearch = useCallback(async (req: SearchRequest) => {
+    const id = ++requestId.current;
     setSelectedId(null); // a new search closes the popup
     setFetchState((prev) => ({ status: 'loading', previous: resultOf(prev) }));
     try {
-      setFetchState({ status: 'done', result: await fetchEarthquakes(req) });
+      const result = await fetchEarthquakes(req);
+      if (id === requestId.current) setFetchState({ status: 'done', result });
     } catch {
       // The USGS-unavailable banner and retry are story 3; here the status line says no data is shown.
-      setFetchState({ status: 'error' });
+      if (id === requestId.current) setFetchState({ status: 'error' });
     }
   }, []);
 
@@ -81,6 +86,7 @@ export function App() {
   }, [runSearch]);
 
   const useMyLocation = useCallback(() => {
+    requestId.current += 1; // any search still in flight is now stale
     setView({ kind: 'locating' });
     setFetchState({ status: 'idle' });
     setSelectedId(null);

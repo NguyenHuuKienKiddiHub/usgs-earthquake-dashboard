@@ -88,6 +88,7 @@ export function MapView(props: MapViewProps) {
           position={selectedPos}
           offset={[0, -magRadius(selected.mag)]}
           closeButton={false}
+          {...popupPadding()}
           minWidth={262}
           maxWidth={262}
           eventHandlers={{ remove: () => onSelect(null) }}
@@ -131,6 +132,18 @@ function OsmTiles({ onTilesFailedChange }: { onTilesFailedChange: (failed: boole
       }}
     />
   );
+}
+
+/**
+ * Auto-pan keeps the popup clear of the floating panel and the top-centre banner (≥ 1024 px),
+ * or of the collapsed panel header and full-width banners below it; same insets as FitToArea.
+ */
+function popupPadding(): { autoPanPaddingTopLeft: L.PointTuple; autoPanPaddingBottomRight: L.PointTuple } {
+  const wide = window.innerWidth >= 1024;
+  return {
+    autoPanPaddingTopLeft: wide ? [392, 96] : [16, 160],
+    autoPanPaddingBottomRight: [64, 48],
+  };
 }
 
 /** Fits the circle into the part of the map the panel does not cover, after every change of point or radius. */
