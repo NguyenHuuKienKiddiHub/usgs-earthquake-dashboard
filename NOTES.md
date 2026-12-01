@@ -1,0 +1,10 @@
+# Notes
+
+Work done outside the code (manual checks, docs read, decisions answered), as "checked X, saw Y", dated.
+
+## 2026-12-01 — Story 1 (see quakes near me)
+
+- **UX-OQ-1 (can map markers take keyboard focus?)** — checked the Leaflet 1.9.4 source shipped in `node_modules/leaflet/src`: `layer/marker/Marker.js` has a `keyboard: true` option that sets `tabIndex = 0` and `role="button"` on the marker's icon element; `layer/vector/*.js` (Path, CircleMarker, Circle, Canvas, SVG) contain no `keyboard` option and no `tabindex`. Saw: **no** — the quake markers are `CircleMarker`s drawn on one canvas, so they have no DOM element and cannot take keyboard focus. Only icon `Marker`s could, and 20,000 DOM icons would not scale. Per the ticket, a keyboard-reachable quake list goes to a later epic; keyboard users still reach every panel, banner and popup control, and Esc closes the popup.
+- **USGS live check** — checked `GET /fdsnws/event/1/count?format=geojson&...&latitude=35.68&longitude=139.69&maxradiuskm=100` and `/query?format=geojson&...&orderby=magnitude&limit=2` against the live API; saw `{"count":0,"maxAllowed":20000}` and a FeatureCollection whose features carry `id`, `properties.{mag,place,time,url}` and `geometry.coordinates [lon, lat, depth]`, strongest first (M7.4, then M6.8).
+- **Backend smoke against live USGS** — checked the built server (`node apps/server/dist/index.js`) with a 300 km / 30 days / M2.5+ search around Tokyo, then the same search again, then min > max; saw 16 events (`usgsTotal` 16, `capped` false, USGS latency ≈ 1.0 s), the repeat served from cache (`cacheHit` true, `usgsLatencyMs` null, 0.3 ms), and a 400 `{"error":"Minimum magnitude must not be above maximum","field":"minMag"}`; one log line per request.
+- **Pending (person, before review)** — run `pnpm dev`, open http://localhost:5173 in a real browser against the live USGS API, allow and then block location, and append "checked X, saw Y" here with the count, the fetched-at time and the network panel showing no `earthquake.usgs.gov` request (ticket Notes, criteria 2–5 and 10–12).
