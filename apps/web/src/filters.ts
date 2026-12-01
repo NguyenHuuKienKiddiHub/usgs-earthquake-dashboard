@@ -51,10 +51,6 @@ function parseDay(value: string): { y: number; m: number; d: number } | null {
   return { y, m, d };
 }
 
-export function isDay(value: string): boolean {
-  return parseDay(value) !== null;
-}
-
 /** `YYYY-MM-DD` of `date` in the visitor's time zone. */
 export function localDay(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
