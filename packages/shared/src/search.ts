@@ -161,4 +161,9 @@ export interface SearchResult {
   fetchedAt: string;
   /** True exactly when total > MAX_EVENTS. */
   capped: boolean;
+  /**
+   * When capped: the lowest magnitude (one decimal) from which the shown events are complete, so a
+   * search with this minimum has at most MAX_EVENTS matches. Null when not capped.
+   */
+  completeFromMag: number | null;
 }

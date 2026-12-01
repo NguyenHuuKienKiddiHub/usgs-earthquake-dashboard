@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { feature, makeTestApp, mockUsgs, mswServer, type UsgsMock } from './helpers';
+import { http, HttpResponse } from 'msw';
+import { completeFromMag } from '../src/search-route';
+import { feature, makeTestApp, mockUsgs, mswServer, USGS_TEST_BASE, type UsgsMock } from './helpers';
 
 // 2026-12-01T10:00:00Z — exactly on a minute, so presets stay in this minute for 60 s.
 const T = Date.parse('2026-12-01T10:00:00.000Z');
@@ -40,6 +42,7 @@ describe('GET /api/earthquakes — valid searches', () => {
       total: 2,
       fetchedAt: '2026-12-01T10:00:00.000Z',
       capped: false,
+      completeFromMag: null,
     });
 
     const count = usgs.requests.find((u) => u.pathname.endsWith('/count'));
@@ -102,15 +105,24 @@ describe('GET /api/earthquakes — valid searches', () => {
   });
 
   it.each([
-    [20_001, true],
-    [20_000, false],
-  ])('sets capped from the USGS total (%i → %s), events as returned', async (count, capped) => {
+    [20_001, true, 5.2],
+    [20_000, false, null],
+  ])('sets capped from the USGS total (%i → %s, complete from %s), events as returned', async (count, capped, from) => {
     mockUsgs({ count, features: [feature('x', 6.2), feature('y', 5.1)] });
     const { app } = makeTestApp(T);
     const body = (await app.inject(`/api/earthquakes?${WORLD}`)).json();
     expect(body.capped).toBe(capped);
     expect(body.total).toBe(count);
+    expect(body.completeFromMag).toBe(from);
     expect(body.events.map((e: { id: string }) => e.id)).toEqual(['x', 'y']);
+  });
+
+  it('a capped result names the next 0.1 step above the weakest returned event', async () => {
+    mockUsgs({ count: 142_264, features: [feature('x', 7.8), feature('y', 4.0), feature('z', 3.1)] });
+    const { app, lines } = makeTestApp(T);
+    const body = (await app.inject(`/api/earthquakes?${WORLD}`)).json();
+    expect(body).toMatchObject({ capped: true, total: 142_264, completeFromMag: 3.2 });
+    expect(searchLines(lines)[0]).toMatchObject({ capped: true, usgsTotal: 142_264, eventsReturned: 3 });
   });
 
   it('slims each event to the fields the map and popup need', async () => {
@@ -231,6 +243,76 @@ describe('GET /api/earthquakes — USGS errors', () => {
     expect(typeof line!.usgsLatencyMs).toBe('number');
   });
 
+  it('answers 502 when USGS cannot be reached at all', async () => {
+    mswServer.use(
+      http.get(`${USGS_TEST_BASE}/count`, () => HttpResponse.error()),
+      http.get(`${USGS_TEST_BASE}/query`, () => HttpResponse.error()),
+    );
+    const { app, lines } = makeTestApp(T);
+    const res = await app.inject(`/api/earthquakes?${WORLD}`);
+    expect(res.statusCode).toBe(502);
+    expect(res.json()).toEqual({ error: 'Live data from USGS is unavailable' });
+    expect(searchLines(lines)).toHaveLength(1);
+  });
+
+  it('answers 504 when USGS does not answer in time, aborts both requests, logs one line and caches nothing', async () => {
+    const aborted: string[] = [];
+    let release!: () => void;
+    const never = new Promise<void>((resolve) => (release = resolve));
+    const hang = (kind: string) => async ({ request }: { request: Request }) => {
+      request.signal.addEventListener('abort', () => aborted.push(kind));
+      await never;
+      return HttpResponse.json({});
+    };
+    mswServer.use(
+      http.get(`${USGS_TEST_BASE}/count`, hang('count')),
+      http.get(`${USGS_TEST_BASE}/query`, hang('query')),
+    );
+    const { app, lines } = makeTestApp(T, { usgsTimeoutMs: 200 });
+    const res = await app.inject(`/api/earthquakes?${WORLD}`);
+    release();
+
+    expect(res.statusCode).toBe(504);
+    expect(res.json()).toEqual({ error: 'Live data from USGS did not answer in time' });
+    expect(new Set(aborted)).toEqual(new Set(['count', 'query']));
+    const logged = searchLines(lines);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ status: 504, cacheHit: false, usgsTotal: null, eventsReturned: null });
+    expect(logged[0]!.error).toMatch(/no answer within 200 ms/);
+
+    // Nothing was cached: the same search goes to USGS again.
+    mswServer.resetHandlers();
+    const ok = mockUsgs();
+    expect((await app.inject(`/api/earthquakes?${WORLD}`)).statusCode).toBe(200);
+    expect(ok.requests).toHaveLength(2);
+  });
+
+  it('when one request fails, the other is aborted instead of left running', async () => {
+    let queryAborted = false;
+    let release!: () => void;
+    const never = new Promise<void>((resolve) => (release = resolve));
+    let queryEntered!: () => void;
+    const entered = new Promise<void>((resolve) => (queryEntered = resolve));
+    mswServer.use(
+      // /count fails only once /query is running, so the abort has something to cancel.
+      http.get(`${USGS_TEST_BASE}/count`, async () => {
+        await entered;
+        return HttpResponse.text('Server Error', { status: 500 });
+      }),
+      http.get(`${USGS_TEST_BASE}/query`, async ({ request }) => {
+        request.signal.addEventListener('abort', () => (queryAborted = true));
+        queryEntered();
+        await never;
+        return HttpResponse.json({});
+      }),
+    );
+    const { app } = makeTestApp(T);
+    const res = await app.inject(`/api/earthquakes?${WORLD}`);
+    release();
+    expect(res.statusCode).toBe(502);
+    expect(queryAborted).toBe(true);
+  });
+
   it('does not cache a failed answer', async () => {
     const failing = mockUsgs({ status: 500 });
     const { app } = makeTestApp(T);
@@ -298,5 +380,29 @@ describe('GET /api/earthquakes — log line (R11)', () => {
       usgsLatencyMs: null,
       error: 'Minimum magnitude must not be above maximum',
     });
+  });
+});
+
+describe('completeFromMag', () => {
+  const ev = (mag: number) => ({ id: String(mag), mag, time: 0, depthKm: 0, place: null, lat: 0, lon: 0, url: '' });
+
+  it.each([
+    [3.1, 3.2],
+    [3.14, 3.2],
+    [3.0, 3.1],
+    [2.99, 3.0],
+    [-0.55, -0.5],
+    [-1, -0.9],
+    [10, 10],
+  ])('weakest M%s → complete from M%s', (weakest, expected) => {
+    expect(completeFromMag([ev(Math.max(6, weakest)), ev(weakest)])).toBe(expected);
+  });
+
+  it('uses the weakest event even if the list is not sorted', () => {
+    expect(completeFromMag([ev(3.1), ev(6), ev(4)])).toBe(3.2);
+  });
+
+  it('is null without events', () => {
+    expect(completeFromMag([])).toBeNull();
   });
 });

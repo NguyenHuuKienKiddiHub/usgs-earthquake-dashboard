@@ -80,10 +80,10 @@ export interface TestApp {
   clock: { now: number };
 }
 
-export function makeTestApp(startMs: number): TestApp {
+export function makeTestApp(startMs: number, opts: { usgsTimeoutMs?: number } = {}): TestApp {
   const lines: Record<string, unknown>[] = [];
   const logger = pino({ level: 'info' }, { write: (msg: string) => void lines.push(JSON.parse(msg)) });
   const clock = { now: startMs };
-  const app = buildApp({ clock: () => clock.now, usgsBaseUrl: USGS_TEST_BASE, logger });
+  const app = buildApp({ clock: () => clock.now, usgsBaseUrl: USGS_TEST_BASE, logger, ...opts });
   return { app, lines, clock };
 }

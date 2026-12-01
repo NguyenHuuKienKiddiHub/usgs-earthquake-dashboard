@@ -9,6 +9,8 @@ export interface AppOptions {
   /** A pino-compatible logger instance, or `true`/`false` for Fastify's default logger. */
   logger?: FastifyBaseLogger | boolean;
   cacheTtlMs?: number;
+  /** Per-request USGS timeout; defaults to USGS_TIMEOUT_MS (10 s). Tests shorten it. */
+  usgsTimeoutMs?: number;
 }
 
 export function buildApp(opts: AppOptions = {}) {
@@ -21,7 +23,7 @@ export function buildApp(opts: AppOptions = {}) {
 
   app.register(searchRoute, {
     clock: opts.clock ?? Date.now,
-    usgs: createUsgsClient(opts.usgsBaseUrl ?? USGS_BASE_URL),
+    usgs: createUsgsClient(opts.usgsBaseUrl ?? USGS_BASE_URL, opts.usgsTimeoutMs),
     ...(opts.cacheTtlMs !== undefined ? { cacheTtlMs: opts.cacheTtlMs } : {}),
   });
 

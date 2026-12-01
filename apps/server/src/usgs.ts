@@ -2,6 +2,8 @@ import { MAX_EVENTS, type SearchQuery, type SlimEvent } from '@quake/shared';
 import { z } from 'zod';
 
 export const USGS_BASE_URL = 'https://earthquake.usgs.gov/fdsnws/event/1';
+/** A USGS request with no full answer within this time is aborted (PRD Rules: "no answer within 10 s"). */
+export const USGS_TIMEOUT_MS = 10_000;
 
 const PERIOD_HOURS = { '24h': 24, '7d': 24 * 7, '30d': 24 * 30 } as const;
 const MINUTE_MS = 60_000;
@@ -52,6 +54,13 @@ export function paramsKey(params: Record<string, string>): string {
 
 export class UsgsError extends Error {
   override name = 'UsgsError';
+  constructor(
+    message: string,
+    /** True when USGS gave no full answer within the timeout. */
+    readonly timeout = false,
+  ) {
+    super(message);
+  }
 }
 
 const countSchema = z.object({ count: z.number().int().nonnegative() });
@@ -69,17 +78,32 @@ const featureSchema = z.object({
 
 const collectionSchema = z.object({ features: z.array(featureSchema) });
 
-async function getJson(url: string): Promise<unknown> {
+/**
+ * GETs JSON from USGS. The whole exchange (headers and body) is aborted after `timeoutMs`, or as
+ * soon as `signal` aborts (the caller gave up, e.g. the sibling request failed).
+ */
+async function getJson(url: string, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
+  const timer = AbortSignal.timeout(timeoutMs);
+  const combined = signal ? AbortSignal.any([timer, signal]) : timer;
+  const failed = (what: string, err: unknown) =>
+    timer.aborted
+      ? new UsgsError(`USGS gave no answer within ${timeoutMs} ms`, true)
+      : new UsgsError(`${what}: ${(err as Error).message}`);
   let res: Response;
   try {
-    res = await fetch(url, { headers: { accept: 'application/json' } });
+    res = await fetch(url, { headers: { accept: 'application/json' }, signal: combined });
   } catch (err) {
-    throw new UsgsError(`USGS request failed: ${(err as Error).message}`);
+    throw failed('USGS request failed', err);
   }
-  if (!res.ok) throw new UsgsError(`USGS answered ${res.status}`);
+  if (!res.ok) {
+    // Release the connection without waiting for an error body nobody reads.
+    res.body?.cancel().catch(() => {});
+    throw new UsgsError(`USGS answered ${res.status}`);
+  }
   try {
     return await res.json();
-  } catch {
+  } catch (err) {
+    if (combined.aborted) throw failed('USGS request failed', err);
     throw new UsgsError('USGS answered with invalid JSON');
   }
 }
@@ -97,18 +121,20 @@ export function toSlimEvent(feature: z.infer<typeof featureSchema>): SlimEvent |
   return { id: feature.id, mag, time, depthKm, place, lat, lon, url };
 }
 
-export function createUsgsClient(baseUrl: string = USGS_BASE_URL) {
+export function createUsgsClient(baseUrl: string = USGS_BASE_URL, timeoutMs: number = USGS_TIMEOUT_MS) {
   const url = (path: string, params: Record<string, string>) =>
     `${baseUrl}/${path}?${new URLSearchParams(params).toString()}`;
 
   return {
-    async count(params: Record<string, string>): Promise<number> {
-      return parse(countSchema, await getJson(url('count', params)), 'count').count;
+    async count(params: Record<string, string>, signal?: AbortSignal): Promise<number> {
+      return parse(countSchema, await getJson(url('count', params), timeoutMs, signal), 'count').count;
     },
     /** The strongest events first, at most MAX_EVENTS. */
-    async query(params: Record<string, string>): Promise<SlimEvent[]> {
+    async query(params: Record<string, string>, signal?: AbortSignal): Promise<SlimEvent[]> {
       const data = await getJson(
         url('query', { ...params, orderby: 'magnitude', limit: String(MAX_EVENTS) }),
+        timeoutMs,
+        signal,
       );
       return parse(collectionSchema, data, 'query')
         .features.map(toSlimEvent)
