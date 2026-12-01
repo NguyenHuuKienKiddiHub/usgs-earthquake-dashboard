@@ -1,0 +1,487 @@
+/* Tokens from DESIGN.md (front matter). System fonts only; nothing loads from a CDN. */
+:root {
+  --surface: #ffffff;
+  --surface-muted: #f5f7f9;
+  --ink: #1b2430;
+  --ink-muted: #5b6675;
+  --border: #e2e6eb;
+  --primary: #1f5fad;
+  --primary-hover: #184f92;
+  --primary-ink: #ffffff;
+  --focus: #1f5fad;
+  --info-bg: #eaf2fb;
+  --info-border: #9dbfe6;
+  --info-ink: #123a66;
+  --warn-bg: #fff4e0;
+  --warn-border: #f0b44c;
+  --warn-ink: #5c3b00;
+  --error-bg: #fdecea;
+  --error-border: #e5897f;
+  --error-ink: #8a1c12;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --panel-width: 360px;
+  --map-inset: 16px;
+  --shadow-panel: 0 6px 24px rgba(20, 30, 45, 0.16), 0 1px 3px rgba(20, 30, 45, 0.08);
+  --shadow-banner: 0 2px 10px rgba(20, 30, 45, 0.1);
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app {
+  position: relative;
+  height: 100%;
+}
+
+/* Map: full bleed. A blank white background shows when tiles fail. */
+.map.leaflet-container {
+  position: absolute;
+  inset: 0;
+  background: var(--surface);
+  font-family: var(--font);
+  z-index: 0;
+}
+
+.leaflet-control-attribution {
+  font-size: 11px;
+}
+
+/* Floating filter panel */
+.panel {
+  position: absolute;
+  top: var(--map-inset);
+  left: var(--map-inset);
+  width: var(--panel-width);
+  max-width: calc(100% - 2 * var(--map-inset));
+  max-height: calc(100% - 2 * var(--map-inset) - 120px);
+  overflow: auto;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+  z-index: 1100;
+}
+
+.panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.panel.collapsed .panel-head {
+  border-bottom-color: transparent;
+}
+
+.panel-head h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.status {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ink-muted);
+  min-height: 1.45em;
+}
+
+.status strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: var(--surface-muted);
+}
+
+.progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  overflow: hidden;
+}
+
+.progress.on {
+  background: #dce7f5;
+}
+
+.progress.on::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--primary);
+  animation: slide 1s linear infinite;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress.on::after {
+    animation: none;
+    width: 100%;
+  }
+}
+
+.panel-body {
+  padding: 4px 16px 16px;
+}
+
+.field {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.field:last-child {
+  border-bottom: none;
+}
+
+.field-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.field-label .field-value {
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+.field-label .field-value.value-disabled {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.field:first-child .field-label {
+  margin-bottom: 8px;
+}
+
+.point-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.point-row .btn {
+  margin-left: auto;
+}
+
+.point-icon {
+  flex: none;
+}
+
+.point-name {
+  font-weight: 600;
+}
+
+.point-coords {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.btn {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Location card and banners: top centre of the map area the panel does not cover. */
+.overlays {
+  position: absolute;
+  top: var(--map-inset);
+  left: calc(var(--panel-width) + 2 * var(--map-inset));
+  right: 64px; /* keeps the zoom control (top right) uncovered */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 1050;
+  pointer-events: none;
+}
+
+.overlays > * {
+  pointer-events: auto;
+}
+
+.locate-card {
+  max-width: 380px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+  align-self: flex-start;
+}
+
+.locate-card h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.locate-card p {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 640px;
+  padding: 10px 14px;
+  border: 1px solid;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-banner);
+}
+
+.b-icon {
+  flex: none;
+}
+
+.banner-info {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-ink);
+}
+
+.banner-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-ink);
+}
+
+.banner-error {
+  background: var(--error-bg);
+  border-color: var(--error-border);
+  color: var(--error-ink);
+}
+
+/* Legend bottom left; scale bar and attribution bottom right (Leaflet controls). */
+.legend {
+  position: absolute;
+  left: var(--map-inset);
+  bottom: var(--map-inset);
+  z-index: 1000;
+  padding: 10px 12px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+}
+
+.legend h3 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.leg-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.leg-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 34px;
+}
+
+.leg-dot {
+  border-radius: 50%;
+  border: 1px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+  opacity: 0.85;
+}
+
+/* Sits above the scale bar and attribution, never over them. */
+.tiles-note {
+  position: absolute;
+  right: 10px;
+  bottom: 56px;
+  z-index: 1000;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* Event popup (Leaflet popup chrome restyled to DESIGN.md). */
+.leaflet-popup-content-wrapper {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-panel);
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.event-popup .pop-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.mag-badge {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pop-place {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pop-close {
+  align-self: flex-start;
+  margin-left: auto;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.pop-rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.pop-rows dt {
+  color: var(--ink-muted);
+}
+
+.pop-rows dd {
+  margin: 0;
+}
+
+.leaflet-container a.pop-link {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.leaflet-container a.pop-link:hover {
+  text-decoration: underline;
+}
+
+/* Below 1024 px: panel starts collapsed; banners span the full width under its header. */
+@media (max-width: 1023.98px) {
+  .overlays {
+    top: 96px;
+    left: var(--map-inset);
+    right: var(--map-inset);
+  }
+
+  .panel {
+    max-height: calc(100% - 2 * var(--map-inset) - 80px);
+  }
+}
