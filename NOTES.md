@@ -16,4 +16,4 @@ Work done outside the code (manual checks, docs read, decisions answered), as "c
 - **No browser request to USGS** — checked the same tab's network requests for "usgs"; saw only same-origin `localhost:5173` dev-server files (paths containing the repo name), no request to `earthquake.usgs.gov` (criterion 10).
 - **Tiles after DNS change** — the person switched the Mac's DNS to 1.1.1.1 and 8.8.8.8; saw the OSM map background load.
 - **Location blocked** — the person blocked location; saw the worldwide fallback view (criterion 4).
-- **Still to check** — clicking a marker to open the popup (criterion 5), and noting the worldwide count and "data as of" time.
+- **Event popup (worldwide fallback)** — the person clicked a marker; saw "M6.7", "62 km NNW of Yelizovo, Russia", Time "28 Nov 2026, 20:15 (your time, GMT+7)", Depth "191 km", the × button and "View on USGS ↗" pointing to https://earthquake.usgs.gov/earthquakes/eventpage/us6000ue3p; no Distance row (worldwide view, as designed); Esc closed the popup (criterion 5). The worldwide count and "data as of" time were not noted.
