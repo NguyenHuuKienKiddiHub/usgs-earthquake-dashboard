@@ -68,7 +68,7 @@ context:
 - [x] `apps/web/src/components/MapView.tsx` -- `onMapClick(lat, lon)` prop via `useMapEvents`; not fired while a popup is open (close only)
 - [x] `apps/web/src/copy.ts` -- `status.not-applied`, `empty.title`, `empty.body`, `empty.widen-radius`, `empty.widen-time`
 - [x] `apps/web/src/filters.test.ts`, `apps/web/src/App.test.tsx` -- matrix rows, debounce timings (fake timers), latest-only with a slow first response, dimming with previous markers present (story 1 note), backend 400 shown under the right field, empty card buttons
-- [ ] `NOTES.md` -- not needed unless a manual check is done
+- [x] `NOTES.md` -- not needed unless a manual check is done (browser check recorded 2026-12-01)
 
 **Acceptance Criteria:**
 - Given USGS mocked, when the visitor clicks a new point, moves the radius, picks a preset, enters a custom range and changes the magnitude range, then each refreshes markers, count and distances (ticket verify).

@@ -17,3 +17,18 @@ Work done outside the code (manual checks, docs read, decisions answered), as "c
 - **Tiles after DNS change** — the person switched the Mac's DNS to 1.1.1.1 and 8.8.8.8; saw the OSM map background load.
 - **Location blocked** — the person blocked location; saw the worldwide fallback view (criterion 4).
 - **Event popup (worldwide fallback)** — the person clicked a marker; saw "M6.7", "62 km NNW of Yelizovo, Russia", Time "28 Nov 2026, 20:15 (your time, GMT+7)", Depth "191 km", the × button and "View on USGS ↗" pointing to https://earthquake.usgs.gov/earthquakes/eventpage/us6000ue3p; no Distance row (worldwide view, as designed); Esc closed the popup (criterion 5). The worldwide count and "data as of" time were not noted.
+
+## 2026-12-01 — Story 2 browser check (Claude in Chrome, `pnpm dev`, live USGS)
+
+Run by Claude through Claude in Chrome on the person's Chrome (location blocked), at the person's request; screenshots saved locally, not committed.
+
+- **Fallback** — opened http://localhost:5173; saw "Earthquakes worldwide", 484 earthquakes · data as of 10:28:40, the info banner, radius disabled with its hint.
+- **Map click** — clicked the Sea of Japan; saw "Earthquakes near this point", "Chosen point 38.82° N, 136.76° E", a 100 km circle, 0 earthquakes and the empty card "No earthquakes M2.5+ within 100 km in the last 7 days…" with "Widen to 300 km" and "Last 30 days".
+- **Empty-card widenings** — "Widen to 300 km" set the slider to 300 km (still 0, button became "Widen to 1,000 km"); "Last 30 days" selected 30 days and showed 2 earthquakes.
+- **Popup with distance** — clicked a marker; saw M5.2, "86 km NW of Ryōtsu-minato, Japan", 18 Nov 2026, 16:37 (your time, GMT+7), depth 10 km, "97 km from the search point", "View on USGS ↗"; Esc closed it.
+- **Quick pick** — "All" set Min to −1 and searched again (new data-as-of time, still 2 events).
+- **Invalid magnitude** — typed Min −2; saw Min marked red, "Magnitude must be between −1 and 10" under it, status "2 earthquakes · data as of 10:29:31 · filters not applied", markers kept. "Felt (2.5+)" cleared the error and searched.
+- **Invalid custom range** — Custom with From 25/11/2026 and To 20/11/2026; saw both date fields red and "Start date must be before end date", status "filters not applied".
+- **Custom range ending today** — To 01/12/2026; accepted (no future-date error), 0 earthquakes, empty card describing "from 25 Nov 2026 to 1 Dec 2026" with only "Widen to 1,000 km" (no "Last 30 days" for Custom).
+- **Radius slider** — dragged to 950 km; the circle refitted and 3 earthquakes showed; no request to `earthquake.usgs.gov` in the tab's network log after tracking started.
+- **Cosmetic, not fixed** — at the opening world zoom on a tall window, grey bands show above and below the map tiles (the world is shorter than the viewport at zoom 2).
