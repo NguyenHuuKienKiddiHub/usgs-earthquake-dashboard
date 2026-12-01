@@ -3,7 +3,7 @@
 
 ## USGS Earthquake Dashboard (Vigil take-home)
 
-Web map dashboard of USGS earthquakes with area, time and magnitude filters; the browser talks only to our own backend, which calls USGS. Planned stack (TODO: confirm in PRD/decision record): TypeScript monorepo, Fastify + Zod backend, React + Vite + Leaflet frontend, Vitest + MSW tests. Planning lives in `_bmad-output/`. The assessors grade the AI session logs and git history, not the app.
+Web map dashboard of USGS earthquakes with area, time and magnitude filters; the browser talks only to our own backend, which calls USGS. Stack: pnpm TypeScript monorepo — `apps/server` (Fastify 5 + Zod 4), `apps/web` (React 19 + Vite 7 + react-leaflet 5 / Leaflet 1.9), `packages/shared` (Zod search contract and result types used by both); Vitest 4 projects + MSW 2 for tests; ESLint 9 + typescript-eslint. Planning lives in `_bmad-output/`. The assessors grade the AI session logs and git history, not the app.
 
 ## Policy
 
@@ -23,12 +23,15 @@ Web map dashboard of USGS earthquakes with area, time and magnitude filters; the
 
 ## Running and verifying
 
-- TODO (first scaffold story): run, test, lint and typecheck commands; required Node version from `package.json` `engines`.
+- Node `>=22.12` (`package.json` `engines`; `.nvmrc` pins 24) and pnpm 9 (`packageManager`).
+- Install: `pnpm install`. Run: `pnpm dev` (server on 127.0.0.1:3001, web on http://localhost:5173 with `/api` proxied to the server).
+- Test: `pnpm test` (all Vitest projects; `pnpm exec vitest run --project server|web|shared` for one). Lint: `pnpm lint`. Typecheck: `pnpm typecheck`. Build: `pnpm build`.
+- Search endpoint: `GET /api/earthquakes?mode=circle|world&lat&lon&radiusKm&period=24h|7d|30d|custom&start&end&minMag&maxMag`; contract in `packages/shared/src/search.ts`.
 - Backend tests mock USGS (MSW); never let unit or API tests hit the live USGS API.
 
 ## Conventions that differ from defaults
 
 - Code, comments, commit messages and docs in English; chat with the user in Vietnamese.
-- Commit messages follow Conventional Commits (TODO: enforced by commitlint hook once scaffolded).
+- Commit messages follow Conventional Commits, enforced by the husky `commit-msg` hook (commitlint, `@commitlint/config-conventional`).
 
 <!-- /bmad:context -->
