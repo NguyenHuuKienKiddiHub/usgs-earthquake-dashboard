@@ -73,3 +73,12 @@ The person ran `pnpm bench` (2026-12-01T04:26:18Z) and `pnpm contract` (2026-12-
 - KR-1 Good — met: the automated contract check over a fixed query set passes, and every backend total equals USGS `/count`.
 - KR-2 Good — met: resident p95 1.15 s < 2 s; worldwide 30 days p95 1.71 s < 4 s. Excellent cached repeat (2.2 ms < 300 ms) also met. The first run of each query was the slowest (1.15 s, 1.71 s); later runs were 0.2–0.5 s, likely warm connections on our side or caching on USGS's side.
 - KR-3 Good — met: count and strongest 20,000 fetched in parallel, capped at 142,125 with "complete from M3.2" in 6.3 s (under the 10 s timeout). Excellent not met: **OQ-1 answered — the slimmed 20,000-event payload is 4.12 MB, above the ≤ 3 MB estimate**. Not this epic's target band; further slimming (shorter keys, fewer decimals, compression) would be a follow-up.
+
+## 2026-12-01 — Story 3 browser check (Claude in Chrome, `pnpm dev`, live USGS)
+
+Run by Claude through Claude in Chrome on the person's Chrome (location blocked), at the person's request; screenshots saved locally, not committed.
+
+- **Loading** — worldwide fallback, then Custom 01/12/2025–01/12/2026 and quick pick "All"; saw "Updating…", the loading bar and the previous markers dimmed.
+- **USGS unavailable** — that one-year search came back as an error; saw all markers removed, status "No data shown · USGS unavailable" and the red banner "Live data from USGS is unavailable right now. Nothing is shown rather than out-of-date data." with "Try again". Cause not confirmed (the dev server log runs in the person's terminal); the same request sent with curl right after returned 200 in 4.9 s (total 142,264, capped, complete from M3.2), so most likely USGS took longer than the 10 s timeout that time.
+- **Try again** — clicked it; saw "20,000 of 142,264 earthquakes · data as of 11:30:37" (same fetched-at as the curl call, i.e. served from the 60 s cache) and the warning banner "Showing the 20,000 strongest of 142,264 — complete from M3.2 up." with "Show only M3.2+ (complete)".
+- **Narrow** — clicked "Show only M3.2+ (complete)"; saw Min set to 3.2, Max still 10, "19,674 earthquakes · data as of 11:31:12" and the cap banner gone — the next-0.1-step rule gives a complete (uncapped) result, as the plan's Design Notes intended.
