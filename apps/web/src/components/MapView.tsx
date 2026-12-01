@@ -11,6 +11,7 @@ import {
   ScaleControl,
   TileLayer,
   useMap,
+  useMapEvents,
   ZoomControl,
 } from 'react-leaflet';
 import { COPY } from '../copy';
@@ -30,6 +31,8 @@ export interface MapViewProps {
   /** The search point is the visitor's own position. */
   pointIsMine: boolean;
   onTilesFailedChange: (failed: boolean) => void;
+  /** A click on the map itself (not a marker, not a control) while no popup is open. */
+  onMapClick: (lat: number, lon: number) => void;
 }
 
 const WORLD_CENTER: L.LatLngTuple = [20, 0];
@@ -37,7 +40,7 @@ const WORLD_ZOOM = 2;
 const PRIMARY = '#1F5FAD';
 
 export function MapView(props: MapViewProps) {
-  const { area, events, loading, selectedId, onSelect, pointIsMine, onTilesFailedChange } = props;
+  const { area, events, loading, selectedId, onSelect, pointIsMine, onTilesFailedChange, onMapClick } = props;
   const selected = useMemo(() => events.find((e) => e.id === selectedId) ?? null, [events, selectedId]);
   const selectedPos = useMemo<L.LatLngTuple | null>(() => (selected ? [selected.lat, selected.lon] : null), [selected]);
   const circle = area?.kind === 'circle' ? area : null;
@@ -57,6 +60,7 @@ export function MapView(props: MapViewProps) {
       <ScaleControl position="bottomright" imperial={false} />
       <ZoomControl position="topright" />
       <FitToArea area={area} />
+      <MapClicks popupOpen={selected !== null} onMapClick={onMapClick} />
 
       <Pane name="search-area" style={{ zIndex: 390 }}>
         {circle && (
@@ -144,6 +148,38 @@ function popupPadding(): { autoPanPaddingTopLeft: L.PointTuple; autoPanPaddingBo
     autoPanPaddingTopLeft: wide ? [392, 96] : [16, 160],
     autoPanPaddingBottomRight: [64, 48],
   };
+}
+
+/**
+ * Map clicks move the search point. While a popup is open, a click only closes it (Leaflet's
+ * closePopupOnClick); the next click moves the point. Leaflet closes the popup on `preclick`, so
+ * whether one was open is captured there, before `click`. Marker clicks do not bubble to the map,
+ * and Leaflet fires no click after a drag, so panning never moves the point.
+ */
+export function MapClicks({ popupOpen, onMapClick }: { popupOpen: boolean; onMapClick: (lat: number, lon: number) => void }) {
+  const popupOpenRef = useRef(popupOpen);
+  const popupWasOpen = useRef(false);
+  const onMapClickRef = useRef(onMapClick);
+  useEffect(() => {
+    popupOpenRef.current = popupOpen;
+    onMapClickRef.current = onMapClick;
+  });
+
+  useMapEvents({
+    preclick: () => {
+      popupWasOpen.current = popupOpenRef.current;
+    },
+    click: (e) => {
+      if (popupWasOpen.current) {
+        popupWasOpen.current = false;
+        return;
+      }
+      // worldCopyJump lets the visitor click a copy of the world east or west of ±180°.
+      const { lat, lng } = e.latlng.wrap();
+      onMapClickRef.current(lat, lng);
+    },
+  });
+  return null;
 }
 
 /** Fits the circle into the part of the map the panel does not cover, after every change of point or radius. */

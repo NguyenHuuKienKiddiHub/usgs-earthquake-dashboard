@@ -1,9 +1,11 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { parseSearchQuery, type SlimEvent } from '@quake/shared';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { apiServer, mockSearch, sampleEvents } from '../test/msw';
 import { App, LOCATION_TIMEOUT_MS } from './App';
+import { localDay } from './filters';
 import type { MapViewProps } from './components/MapView';
 
 // Leaflet needs a real layout and canvas; App tests replace the map with a probe that exposes its props.
@@ -14,7 +16,11 @@ vi.mock('./components/MapView', () => ({
       data-area={props.area ? JSON.stringify(props.area) : 'none'}
       data-loading={String(props.loading)}
       data-selected={props.selectedId ?? ''}
+      data-mine={String(props.pointIsMine)}
     >
+      <button type="button" onClick={() => props.onMapClick(10.123456, 106.654321)}>
+        click map
+      </button>
       {props.events.map((e) => (
         <button key={e.id} type="button" onClick={() => props.onSelect(e.id)}>
           marker {e.id}
@@ -119,9 +125,11 @@ describe('App — location allowed (criterion 3)', () => {
     expect(requests[0]!.pathname).toBe('/api/earthquakes');
     expect(requests[0]!.origin).toBe(window.location.origin);
 
+    expect(screen.getByRole('slider', { name: 'Radius' })).toHaveValue('100');
     expect(screen.getByText('100 km')).toBeInTheDocument();
-    expect(screen.getByText('Last 7 days')).toBeInTheDocument();
-    expect(screen.getByText('M2.5–10')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('spinbutton', { name: 'Min' })).toHaveValue(2.5);
+    expect(screen.getByRole('spinbutton', { name: 'Max' })).toHaveValue(10);
     expect(screen.getByText('35.68° N, 139.77° E')).toBeInTheDocument();
   });
 
@@ -323,5 +331,388 @@ describe('App — details, keyboard and panel (criteria 5, 12)', () => {
     expect(screen.getByRole('button', { name: 'marker circle-1' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'marker world-1' })).not.toBeInTheDocument();
     expect(title()).toHaveTextContent('Earthquakes near you');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Story 2: editable point, radius, time and magnitude.
+// ---------------------------------------------------------------------------------------------
+
+const FETCHED_AT = '2026-12-01T14:04:10.000Z';
+
+/**
+ * Stands in for our backend: validates with the shared contract (as the server does) and answers
+ * 400 `{error, field}` or a result. `answer` may pick the events or hold the response at a gate.
+ */
+function mockBackend(answer: (params: URLSearchParams) => { events?: SlimEvent[]; gate?: Promise<void> } = () => ({})) {
+  const requests: URL[] = [];
+  const aborted: boolean[] = [];
+  apiServer.use(
+    http.get('*/api/earthquakes', async ({ request }) => {
+      const url = new URL(request.url);
+      const i = requests.push(url) - 1;
+      const parsed = parseSearchQuery(Object.fromEntries(url.searchParams));
+      if (!parsed.ok) return HttpResponse.json(parsed.error, { status: 400 });
+      const { events = sampleEvents, gate } = answer(url.searchParams);
+      if (gate) await gate;
+      aborted[i] = request.signal.aborted;
+      return HttpResponse.json({ events, total: events.length, fetchedAt: FETCHED_AT, capped: false });
+    }),
+  );
+  return { requests, aborted };
+}
+
+const params = (url: URL) => Object.fromEntries(url.searchParams);
+const map = () => screen.getByTestId('map');
+const slider = () => screen.getByRole('slider', { name: 'Radius' });
+const minInput = () => screen.getByRole('spinbutton', { name: 'Min' });
+const maxInput = () => screen.getByRole('spinbutton', { name: 'Max' });
+const markers = () => screen.queryAllByRole('button', { name: /^marker / });
+
+/** Opens the app with location allowed and waits for the first result. */
+async function openNearMe(backend = mockBackend()) {
+  const geo = stubGeolocation();
+  render(<App />);
+  geo.allow(35.681236, 139.767125);
+  await waitFor(() => expect(status()).toHaveTextContent(/earthquakes? · data as of 21:04:10/));
+  return { ...backend, geo };
+}
+
+describe('App — map click moves the search point (story 2)', () => {
+  it('moves the point, retitles the panel and searches around the new point', async () => {
+    const { requests } = await openNearMe();
+    await userEvent.click(screen.getByRole('button', { name: 'click map' }));
+
+    expect(title()).toHaveTextContent('Earthquakes near this point');
+    expect(map()).toHaveAttribute(
+      'data-area',
+      JSON.stringify({ kind: 'circle', lat: 10.1235, lon: 106.6543, radiusKm: 100 }),
+    );
+    expect(map()).toHaveAttribute('data-mine', 'false'); // popup distances read "from the search point"
+    expect(screen.getByText('Chosen point')).toBeInTheDocument();
+    expect(screen.getByText('10.12° N, 106.65° E')).toBeInTheDocument();
+    expect(screen.getByText('Click anywhere on the map to move the search point.')).toBeInTheDocument();
+
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(params(requests[1]!)).toEqual({
+      mode: 'circle',
+      lat: '10.1235',
+      lon: '106.6543',
+      radiusKm: '100',
+      period: '7d',
+      minMag: '2.5',
+      maxMag: '10',
+    });
+    await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes'));
+  });
+
+  it('a click in the worldwide fallback switches to circle mode at the click with the current radius', async () => {
+    const { requests } = mockBackend();
+    const geo = stubGeolocation();
+    render(<App />);
+    geo.fail(1);
+    await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes'));
+    expect(slider()).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'click map' }));
+    expect(title()).toHaveTextContent('Earthquakes near this point');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument(); // fallback banner gone
+    expect(slider()).toBeEnabled();
+    expect(screen.queryByText('Radius applies once you pick a point.')).not.toBeInTheDocument();
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(params(requests[1]!)).toMatchObject({ mode: 'circle', lat: '10.1235', lon: '106.6543', radiusKm: '100' });
+  });
+
+  it('ignores map clicks while waiting for the location', async () => {
+    const { requests } = mockBackend();
+    stubGeolocation();
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'click map' }));
+    expect(map()).toHaveAttribute('data-area', 'none');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('a new point closes an open popup', async () => {
+    await openNearMe();
+    await userEvent.click(screen.getByRole('button', { name: 'marker us1' }));
+    expect(map()).toHaveAttribute('data-selected', 'us1');
+    await userEvent.click(screen.getByRole('button', { name: 'click map' }));
+    expect(map()).toHaveAttribute('data-selected', '');
+  });
+});
+
+describe('App — debounce per control (story 2)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('radius searches 300 ms after the last movement; the label follows the slider live', async () => {
+    const { requests } = await openNearMe();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.change(slider(), { target: { value: '200' } });
+    expect(screen.getByText('200 km')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(200));
+    fireEvent.change(slider(), { target: { value: '300' } });
+    expect(screen.getByText('300 km')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(299));
+    expect(status()).toHaveTextContent('2 earthquakes'); // still settling: no search yet
+    act(() => vi.advanceTimersByTime(1));
+    expect(status()).toHaveTextContent('Updating…');
+
+    vi.useRealTimers();
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(params(requests[1]!)).toMatchObject({ radiusKm: '300' });
+    expect(map()).toHaveAttribute('data-area', JSON.stringify({ kind: 'circle', lat: 35.6812, lon: 139.7671, radiusKm: 300 }));
+  });
+
+  it('magnitude searches 450 ms after the last keystroke', async () => {
+    const { requests } = await openNearMe();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    fireEvent.change(minInput(), { target: { value: '3' } });
+    act(() => vi.advanceTimersByTime(300));
+    fireEvent.change(minInput(), { target: { value: '3.5' } });
+    act(() => vi.advanceTimersByTime(449));
+    expect(status()).toHaveTextContent('2 earthquakes');
+    act(() => vi.advanceTimersByTime(1));
+    expect(status()).toHaveTextContent('Updating…');
+
+    vi.useRealTimers();
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(params(requests[1]!)).toMatchObject({ minMag: '3.5', maxMag: '10' });
+  });
+
+  it('does not send an empty magnitude; the field just waits', async () => {
+    const { requests } = await openNearMe();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.change(minInput(), { target: { value: '' } });
+    act(() => vi.advanceTimersByTime(1000));
+    expect(status()).toHaveTextContent('2 earthquakes');
+    vi.useRealTimers();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requests).toHaveLength(1);
+  });
+
+  it('custom dates search 450 ms after both are valid, as local-day bounds', async () => {
+    const { requests } = await openNearMe();
+    await userEvent.click(screen.getByRole('button', { name: 'Custom' }));
+    expect(screen.getByRole('button', { name: 'Custom' })).toHaveAttribute('aria-pressed', 'true');
+    // Custom alone has no range yet: nothing is sent.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requests).toHaveLength(1);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-11-01' } });
+    act(() => vi.advanceTimersByTime(1000));
+    expect(status()).toHaveTextContent('2 earthquakes'); // To still empty
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2025-11-20' } });
+    act(() => vi.advanceTimersByTime(449));
+    expect(status()).toHaveTextContent('2 earthquakes');
+    act(() => vi.advanceTimersByTime(1));
+    expect(status()).toHaveTextContent('Updating…');
+
+    vi.useRealTimers();
+    await waitFor(() => expect(requests).toHaveLength(2));
+    // Tests run at GMT+7: local midnight is 17:00 UTC the day before.
+    expect(params(requests[1]!)).toMatchObject({
+      period: 'custom',
+      start: '2025-10-31T17:00:00.000Z',
+      end: '2025-11-20T16:59:59.000Z',
+    });
+    await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes'));
+  });
+});
+
+describe('App — presets and quick picks search at once (story 2)', () => {
+  it('a time preset searches immediately', async () => {
+    const { requests } = await openNearMe();
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }));
+    expect(status()).toHaveTextContent('Updating…');
+    expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(params(requests[1]!)).toMatchObject({ period: '30d' });
+    expect(requests[1]!.searchParams.has('start')).toBe(false);
+  });
+
+  it.each([
+    ['All', '-1'],
+    ['Felt (2.5+)', '2.5'],
+    ['Strong (4.5+)', '4.5'],
+  ])('quick pick %s sets Min to %s, resets Max to 10 and searches immediately', async (label, min) => {
+    const { requests } = await openNearMe();
+    fireEvent.change(maxInput(), { target: { value: '6' } });
+    await waitFor(() => expect(requests).toHaveLength(2), { timeout: 2000 });
+    await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes'));
+
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(status()).toHaveTextContent('Updating…');
+    expect(minInput()).toHaveValue(Number(min));
+    expect(maxInput()).toHaveValue(10);
+    await waitFor(() => expect(requests).toHaveLength(3));
+    expect(params(requests[2]!)).toMatchObject({ minMag: min, maxMag: '10' });
+  });
+
+  it('a custom range ending today is clamped to now', async () => {
+    const { requests } = await openNearMe();
+    const today = localDay(new Date());
+    const yesterday = localDay(new Date(Date.now() - 86_400_000));
+    await userEvent.click(screen.getByRole('button', { name: 'Custom' }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: yesterday } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: today } });
+    await waitFor(() => expect(requests).toHaveLength(2), { timeout: 2000 });
+    const end = Date.parse(requests[1]!.searchParams.get('end')!);
+    expect(Math.abs(end - Date.now())).toBeLessThan(5000);
+    await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes'));
+    expect(screen.queryByText(/filters not applied/)).not.toBeInTheDocument();
+  });
+});
+
+describe('App — only the latest response is shown (story 2)', () => {
+  it('keeps previous markers dimmed while a search is in flight', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    await openNearMe(mockBackend((p) => (p.get('period') === '30d' ? { gate } : {})));
+
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }));
+    expect(map()).toHaveAttribute('data-loading', 'true');
+    expect(markers()).toHaveLength(2); // still drawn; MapView dims them
+    expect(screen.getByTestId('loading-bar')).toHaveClass('on');
+
+    release();
+    await waitFor(() => expect(map()).toHaveAttribute('data-loading', 'false'));
+  });
+
+  it('aborts a slow first response and shows only the latest', async () => {
+    let releaseSlow!: () => void;
+    const slowGate = new Promise<void>((r) => (releaseSlow = r));
+    const slow = { ...sampleEvents[0]!, id: 'slow-1' };
+    const fast = { ...sampleEvents[1]!, id: 'fast-1' };
+    const backend = mockBackend((p) => {
+      if (p.get('period') === '24h') return { events: [slow], gate: slowGate };
+      if (p.get('period') === '30d') return { events: [fast] };
+      return {};
+    });
+    await openNearMe(backend);
+
+    fireEvent.click(screen.getByRole('button', { name: '24 h' }));
+    await waitFor(() => expect(backend.requests).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: '30 days' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'marker fast-1' })).toBeInTheDocument());
+    expect(status()).toHaveTextContent('1 earthquake · data as of 21:04:10');
+
+    releaseSlow();
+    await waitFor(() => expect(backend.aborted[1]).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole('button', { name: 'marker fast-1' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'marker slow-1' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('App — invalid filters show the backend message under the field (story 2)', () => {
+  it('From after To: message under the dates, last result kept, status says not applied, cleared on the next valid search', async () => {
+    const { requests } = await openNearMe();
+    await userEvent.click(screen.getByRole('button', { name: 'Custom' }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-11-20' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2025-11-10' } });
+
+    expect(await screen.findByText('Start date must be before end date', {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(requests).toHaveLength(2);
+    expect(screen.getByLabelText('From')).toHaveClass('input-invalid');
+    expect(screen.getByLabelText('From')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('To')).not.toHaveClass('input-invalid');
+    expect(status()).toHaveTextContent('2 earthquakes · data as of 21:04:10 · filters not applied');
+    expect(markers()).toHaveLength(2);
+    expect(map()).toHaveAttribute('data-loading', 'false');
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2025-11-01' } });
+    await waitFor(() => expect(screen.queryByText('Start date must be before end date')).not.toBeInTheDocument(), {
+      timeout: 2000,
+    });
+    expect(screen.getByLabelText('From')).not.toHaveClass('input-invalid');
+    expect(status()).toHaveTextContent('2 earthquakes · data as of 21:04:10');
+    expect(status()).not.toHaveTextContent('filters not applied');
+  });
+
+  it('To in the future: message under the To date', async () => {
+    await openNearMe();
+    await userEvent.click(screen.getByRole('button', { name: 'Custom' }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: localDay(new Date(Date.now() - 3 * 86_400_000)) } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: localDay(new Date(Date.now() + 2 * 86_400_000)) } });
+    expect(await screen.findByText('End date cannot be in the future', {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.getByLabelText('To')).toHaveClass('input-invalid');
+  });
+
+  it.each([
+    ['Min above Max', '6', '5', 'Minimum magnitude must not be above maximum'],
+    ['Min −2', '-2', '10', 'Magnitude must be between −1 and 10'],
+  ])('%s: message under the magnitude, Min marked invalid', async (_label, min, max, message) => {
+    const { requests } = await openNearMe();
+    fireEvent.change(maxInput(), { target: { value: max } });
+    fireEvent.change(minInput(), { target: { value: min } });
+
+    const error = await screen.findByText(message, {}, { timeout: 2000 });
+    const magnitudeField = minInput().closest('.field') as HTMLElement;
+    expect(within(magnitudeField).getByText(message)).toBe(error);
+    expect(minInput()).toHaveClass('input-invalid');
+    expect(minInput()).toHaveAttribute('aria-describedby', 'magnitude-error');
+    expect(requests).toHaveLength(2);
+    expect(status()).toHaveTextContent('filters not applied');
+    expect(markers()).toHaveLength(2);
+  });
+});
+
+describe('App — empty result card (story 2)', () => {
+  it('names the filters and widens the radius step by step, then hides the button at 1,000 km', async () => {
+    const { requests } = await openNearMe(mockBackend(() => ({ events: [] })));
+    expect(status()).toHaveTextContent('0 earthquakes · data as of 21:04:10');
+    expect(screen.getByRole('heading', { name: 'No earthquakes found' })).toBeInTheDocument();
+    expect(
+      screen.getByText('No earthquakes M2.5+ within 100 km in the last 7 days. Try a wider radius or a longer period.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Widen to 300 km' }));
+    expect(status()).toHaveTextContent('Updating…');
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(params(requests[1]!)).toMatchObject({ radiusKm: '300' });
+    expect(slider()).toHaveValue('300');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Widen to 1,000 km' }));
+    await waitFor(() => expect(requests).toHaveLength(3));
+    expect(params(requests[2]!)).toMatchObject({ radiusKm: '1000' });
+    await screen.findByText(/within 1,000 km/);
+    expect(screen.queryByRole('button', { name: /^Widen to/ })).not.toBeInTheDocument();
+  });
+
+  it('"Last 30 days" switches the period and hides itself at 30 days', async () => {
+    const { requests } = await openNearMe(mockBackend(() => ({ events: [] })));
+    fireEvent.click(screen.getByRole('button', { name: 'Last 30 days' }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(params(requests[1]!)).toMatchObject({ period: '30d' });
+    await screen.findByText(/in the last 30 days/);
+    expect(screen.queryByRole('button', { name: 'Last 30 days' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Widen to 300 km' })).toBeInTheDocument();
+  });
+
+  it('hides the radius widening in the worldwide fallback', async () => {
+    mockBackend(() => ({ events: [] }));
+    const geo = stubGeolocation();
+    render(<App />);
+    geo.fail(1);
+    await screen.findByText('No earthquakes M2.5+ worldwide in the last 7 days. Try a wider radius or a longer period.');
+    expect(screen.queryByRole('button', { name: /^Widen to/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Last 30 days' })).toBeInTheDocument();
+  });
+
+  it('disappears once a search finds earthquakes', async () => {
+    let empty = true;
+    await openNearMe(mockBackend(() => (empty ? { events: [] } : {})));
+    expect(screen.getByText('No earthquakes found')).toBeInTheDocument();
+    empty = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Last 30 days' }));
+    await waitFor(() => expect(status()).toHaveTextContent('2 earthquakes'));
+    expect(screen.queryByText('No earthquakes found')).not.toBeInTheDocument();
   });
 });

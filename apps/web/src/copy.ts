@@ -9,6 +9,7 @@ export const COPY = {
   'status.loading': 'Updating…',
   'status.locating': 'Waiting for your location…',
   'status.error': { strong: 'No data shown', rest: ' · USGS unavailable' },
+  'status.not-applied': ' · filters not applied',
   'locate.title': 'Find earthquakes near you',
   'locate.reason':
     'Allow location so we can centre the map on you. Your position is only used as the search point.',
@@ -20,6 +21,8 @@ export const COPY = {
     strong: 'worldwide',
     after: ' — click the map to pick a point.',
   },
+  'empty.title': 'No earthquakes found',
+  'empty.widen-time': 'Last 30 days',
   'popup.link': 'View on USGS ↗',
   'tiles.failed': "Map background couldn't load — results are still shown.",
   'attribution':
@@ -29,6 +32,16 @@ export const COPY = {
 /** `status.result`: **{n} earthquake(s)** · data as of {HH:MM:SS} */
 export function statusResult(count: string, singular: boolean, time: string) {
   return { strong: `${count} ${singular ? 'earthquake' : 'earthquakes'}`, rest: ` · data as of ${time}` };
+}
+
+/** `empty.body`: No earthquakes {filters}. Try a wider radius or a longer period. */
+export function emptyBody(filters: string): string {
+  return `No earthquakes ${filters}. Try a wider radius or a longer period.`;
+}
+
+/** `empty.widen-radius`: Widen to {next} km */
+export function widenRadius(next: string): string {
+  return `Widen to ${next} km`;
 }
 
 /** `popup.time`: {d MMM yyyy, HH:mm} (your time, GMT{±h}) */

@@ -1,8 +1,17 @@
 import type { Period, SearchErrorBody, SearchResult } from '@quake/shared';
 
+/** `start` and `end` (ISO instants) go with a custom period only. */
+interface TimeAndMagnitude {
+  period: Period;
+  start?: string;
+  end?: string;
+  minMag: number;
+  maxMag: number;
+}
+
 export type SearchRequest =
-  | { mode: 'circle'; lat: number; lon: number; radiusKm: number; period: Period; minMag: number; maxMag: number }
-  | { mode: 'world'; period: Period; minMag: number; maxMag: number };
+  | ({ mode: 'circle'; lat: number; lon: number; radiusKm: number } & TimeAndMagnitude)
+  | ({ mode: 'world' } & TimeAndMagnitude);
 
 export class ApiError extends Error {
   override name = 'ApiError';
@@ -17,7 +26,7 @@ export class ApiError extends Error {
 /** Our backend's search URL. Same origin only: the browser never calls USGS (C1). */
 export function searchUrl(req: SearchRequest): string {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(req)) params.set(key, String(value));
+  for (const [key, value] of Object.entries(req)) if (value !== undefined) params.set(key, String(value));
   return new URL(`/api/earthquakes?${params.toString()}`, window.location.origin).toString();
 }
 

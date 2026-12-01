@@ -275,6 +275,165 @@ input {
   cursor: default;
 }
 
+/* Filter controls (radius slider, time segments, date and magnitude inputs, quick picks). */
+.field-label + input[type='range'],
+.field-label + .seg,
+.field-label + .pair {
+  margin-top: 8px;
+}
+
+input[type='range'] {
+  display: block;
+  width: 100%;
+  margin: 8px 0 2px;
+  accent-color: var(--primary);
+}
+
+input[type='range']:disabled {
+  opacity: 0.4;
+}
+
+.range-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.seg {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.seg button {
+  padding: 7px 0;
+  border: none;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.seg button:last-child {
+  border-right: none;
+}
+
+.seg button:hover:not([aria-pressed='true']) {
+  background: var(--surface-muted);
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+
+.seg button:focus-visible {
+  outline-offset: -3px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.mini-label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.input-invalid,
+.input.input-invalid {
+  border-color: var(--error-border);
+  background: var(--error-bg);
+}
+
+.field-error {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--error-ink);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.chip {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--surface-muted);
+}
+
+.status .status-invalid {
+  color: var(--error-ink);
+}
+
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+/* Empty card inside the panel, under the filters. */
+.result-card {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.result-card h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.result-card p {
+  margin: 0 0 10px;
+  color: var(--ink-muted);
+}
+
+.result-card p:last-child {
+  margin-bottom: 0;
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Location card and banners: top centre of the map area the panel does not cover. */
 .overlays {
   position: absolute;
