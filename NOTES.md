@@ -82,3 +82,12 @@ Run by Claude through Claude in Chrome on the person's Chrome (location blocked)
 - **USGS unavailable** — that one-year search came back as an error; saw all markers removed, status "No data shown · USGS unavailable" and the red banner "Live data from USGS is unavailable right now. Nothing is shown rather than out-of-date data." with "Try again". Cause not confirmed (the dev server log runs in the person's terminal); the same request sent with curl right after returned 200 in 4.9 s (total 142,264, capped, complete from M3.2), so most likely USGS took longer than the 10 s timeout that time.
 - **Try again** — clicked it; saw "20,000 of 142,264 earthquakes · data as of 11:30:37" (same fetched-at as the curl call, i.e. served from the 60 s cache) and the warning banner "Showing the 20,000 strongest of 142,264 — complete from M3.2 up." with "Show only M3.2+ (complete)".
 - **Narrow** — clicked "Show only M3.2+ (complete)"; saw Min set to 3.2, Max still 10, "19,674 earthquakes · data as of 11:31:12" and the cap banner gone — the next-0.1-step rule gives a complete (uncapped) result, as the plan's Design Notes intended.
+
+## 2026-12-01 — AI session logs (`ai-logs/`)
+
+Claude Code was the only AI tool used. Its logs are kept per machine, so the work is split across two machines:
+
+- **Linux machine** — planning sessions on 2026-11-30 (PRD, epic, UX): `c6056002…`, `cdf6fa74…`, `d6e1fb72…`. The submission-prep session on 2026-12-01 also ran here: `1a50aa7e…` (merging the logs, checking against the brief).
+- **Mac** — story build sessions on 2026-12-01: `0493291d…`, `848fa7cd…`, `8bfaa267…`, plus the `memory/` folder.
+
+Each machine's `~/.claude/projects/<project>/` folder was copied verbatim, with its subagent sessions and tool results, into one flat `ai-logs/` folder. Session ids don't collide, so there are no per-machine subfolders. Each machine's logs went in as a separate commit. Checked with `cmp` that the copies on the Linux machine are byte-identical to the originals. Checked the git history and the logs with a regex for common token patterns (Anthropic, GitHub, AWS, Slack, private keys) and saw no matches. No sessions are missing. The Mac memory note still says the README is "pending"; it was written before the README was added, and the logs are left unedited.
