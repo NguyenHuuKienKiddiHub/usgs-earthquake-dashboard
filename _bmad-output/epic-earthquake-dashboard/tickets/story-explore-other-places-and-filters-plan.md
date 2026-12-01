@@ -112,3 +112,32 @@ Pass 1 (lens: quick) — high 0, medium 2, low 3, false 0, maybe-false 0.
 
 **Manual checks:**
 - `pnpm dev`: click another town, drag radius to 300 km, pick 30 days, type Min 3.5, set From after To, find an empty area — each behaves per the matrix.
+
+## Code Review
+
+### 2026-12-01
+
+**Code review complete.** 1 `decision-needed` (resolved → patch), 10 `patch`, 0 `defer`, 10 rejected. Lenses: blind-hunter, edge-case-hunter, verification-gap, intent-alignment.
+
+- [x] [Review][Patch] Double-click zoom moves the search point and searches — decided 2026-12-01: option (b), delay a single click ~250 ms and cancel it on dblclick [apps/web/src/components/MapView.tsx:MapClicks]
+- [x] [Review][Patch] Empty card mixes searched and live filters; widen does nothing while a custom range is incomplete [apps/web/src/App.tsx:EmptyCard]
+- [x] [Review][Patch] Preset click drops a pending date edit, so re-picking Custom searches dates the inputs don't show [apps/web/src/components/FilterPanel.tsx:266]
+- [x] [Review][Patch] Stale field error survives "Use my location" and the no-request path [apps/web/src/App.tsx:useMyLocation]
+- [x] [Review][Patch] A half-typed year (e.g. 0202) is sent as a centuries-long range [apps/web/src/filters.ts:parseDay]
+- [x] [Review][Patch] Test: "Use my location" keeps current filters and restores the near-you title after a map click [apps/web/src/App.test.tsx]
+- [x] [Review][Patch] Test: non-400 failure shows status.error and clears a field error [apps/web/src/App.test.tsx]
+- [x] [Review][Patch] Test: MapView wires popupOpen so a popup-closing click does not move the point [apps/web/src/components/MapView.test.tsx]
+- [x] [Review][Patch] Test: quick pick cancels a pending typed magnitude [apps/web/src/App.test.tsx]
+- [x] [Review][Patch] Field messages are not announced to screen readers (add role="alert") [apps/web/src/components/FilterPanel.tsx:FieldMessage]
+- [x] [Review][Patch] Today-clamped custom end sent to the millisecond defeats the 60 s cache (floor to the minute) [apps/web/src/filters.ts:customBounds]
+
+**Rejected**
+- Focus lost when the empty card remounts after a widen click — low: keyboard-only and transient; fix changes when the card shows during loading.
+- Pending slider/typing debounce overriding a newer immediate change (two findings) — low: needs sub-second sequences; fix needs cross-control cancellation.
+- Min > Max marks only Min — low: cosmetic; both magnitude errors share field `minMag`.
+- Other untested paths (Max rejected, slider disabled in world, debounce race) — low: test-only gaps outside the matrix.
+- Quick-pick active state, CSS redundancy, copy separator regex — low: cosmetic/dev-only.
+- Plan vs NOTES wording on who ran the browser check; skipped manual checks — low: docs only; NOTES states who ran it; skipped paths are covered by automated tests.
+- Plan "built" without recorded results / loop counter / empty Change Log — false: counter and Change Log only change on loopbacks; results are in the session log.
+- 400 JSON body without `error` — false: non-JSON bodies parse to null and take the error branch; our 400s always carry `error`.
+- Validation tested against a fake backend, distances/visuals not asserted in App tests — low: server tests cover the real route with USGS mocked; EventPopup tests assert distance text.
