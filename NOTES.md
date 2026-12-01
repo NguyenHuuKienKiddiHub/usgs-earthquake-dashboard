@@ -35,4 +35,41 @@ Run by Claude through Claude in Chrome on the person's Chrome (location blocked)
 
 ## 2026-12-01 — Story 3 (trust the result under stress)
 
-- **Pending (person)** — run `pnpm bench` and `pnpm contract` against the live USGS API and paste the printed Markdown tables here as "checked X, saw Y" (KR-1 from the contract check; KR-2 latency p95 and cached repeat from the benchmark). Also record **OQ-1**: the capped (20,000-event) payload size from the benchmark's "capped payload" table, against the ≤ 3 MB target.
+- **Pending (person)** — done; see "Story 3 live measurements" below. Originally: run `pnpm bench` and `pnpm contract` against the live USGS API and paste the printed Markdown tables here (KR-1, KR-2, OQ-1).
+
+## 2026-12-01 — Story 3 live measurements (person ran the scripts)
+
+The person ran `pnpm bench` (2026-12-01T04:26:18Z) and `pnpm contract` (2026-12-01T04:26:53Z) against the live USGS API in this session; tables as printed.
+
+**KR-2 — uncached latency (`GET /api/earthquakes`)** — checked 10 uncached runs per query; saw:
+
+| Query | p95 | Min – max | USGS total | Payload | KR-2 target |
+| --- | --- | --- | --- | --- | --- |
+| Resident: 100 km around Tokyo, 7 days, M2.5+ | 1,152 ms | 226 ms – 1,152 ms | 0 | 100 B | Good < 2 s |
+| Worldwide, 30 days, M2.5+ | 1,711 ms | 335 ms – 1,711 ms | 1,869 | 388.8 KB | Good < 4 s |
+
+**KR-2 — cached repeat (resident query, 60 s TTL)** — saw:
+
+| First (uncached) | Repeat | Served from cache (same fetchedAt) | KR-2 Excellent target |
+| --- | --- | --- | --- |
+| 257 ms | 2.2 ms | yes | < 300 ms |
+
+**KR-3 / OQ-1 — capped payload (worldwide, last 365 days, M−1–10)** — saw:
+
+| USGS total | Events returned | Capped | Complete from | Payload | Time | OQ-1 target |
+| --- | --- | --- | --- | --- | --- | --- |
+| 142,125 | 20,000 | yes | M3.2 | 4.12 MB (4,118,045 B) | 6,284 ms | ≤ 3 MB |
+
+**KR-1 — contract check** — saw all 4 queries pass:
+
+| Query | Backend events | USGS /query events | Backend total | USGS /count | Result |
+| --- | --- | --- | --- | --- | --- |
+| Resident: 100 km around Tokyo, 7 days, M2.5+ | 0 | 0 | 0 | 0 | pass |
+| 100 km around Los Angeles, 30 days, M2.5+ | 29 | 29 | 29 | 29 | pass |
+| Worldwide, 24 h, M4.5+ | 26 | 26 | 26 | 26 | pass |
+| 500 km around (−18, 179.9) across the 180° meridian, 30 days, M2.5+ | 35 | 35 | 35 | 35 | pass |
+
+**Reading against the key results (target band: Good):**
+- KR-1 Good — met: the automated contract check over a fixed query set passes, and every backend total equals USGS `/count`.
+- KR-2 Good — met: resident p95 1.15 s < 2 s; worldwide 30 days p95 1.71 s < 4 s. Excellent cached repeat (2.2 ms < 300 ms) also met. The first run of each query was the slowest (1.15 s, 1.71 s); later runs were 0.2–0.5 s, likely warm connections on our side or caching on USGS's side.
+- KR-3 Good — met: count and strongest 20,000 fetched in parallel, capped at 142,125 with "complete from M3.2" in 6.3 s (under the 10 s timeout). Excellent not met: **OQ-1 answered — the slimmed 20,000-event payload is 4.12 MB, above the ≤ 3 MB estimate**. Not this epic's target band; further slimming (shorter keys, fewer decimals, compression) would be a follow-up.
