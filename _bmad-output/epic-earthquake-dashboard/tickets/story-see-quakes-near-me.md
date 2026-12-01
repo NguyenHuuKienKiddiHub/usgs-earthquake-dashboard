@@ -42,7 +42,7 @@ A visitor opens the app, shares their location (or falls back to the world view)
    **Given** the visitor blocks location, the browser reports it unavailable, or no position arrives within 5 s after allowing (time on the prompt does not count)
    **When** the app gives up on location
    **Then** it shows worldwide results for the last 7 days, M2.5+, with no circle, the info banner `banner.fallback`, the search point `point.world`, the title `title.world`, and the radius disabled with `radius.world-hint`
-   **And** the worldwide search sends no point or radius and the backend accepts it
+   **And** the search is sent in worldwide mode with no point or radius, and the backend accepts it
    **And** "Use my location" asks again and, on success, continues as in criterion 3
 
 5. **Event details** (R5 / FR-9)
@@ -54,7 +54,7 @@ A visitor opens the app, shares their location (or falls back to the world view)
 
 6. **Backend rejects bad filters without calling USGS** (R9 / FR-13; C5)
    **Given** the backend's search endpoint
-   **When** it receives a radius outside 10–1,000 km, a magnitude outside −1..10 or min above max, a start not before the end, an end in the future, a point without a radius or a radius without a point, or a missing or malformed time or magnitude field
+   **When** it receives a radius outside 10–1,000 km, a magnitude outside −1..10 or min above max, a start not before the end, an end in the future, a missing or unknown search mode, around-a-point mode without both a point and a radius, worldwide mode with a point or a radius, or a missing or malformed time or magnitude field
    **Then** it answers with a client-error status and a message the UI can show, using the PRD Rules texts verbatim ("Start date must be before end date", "End date cannot be in the future")
    **And** the mocked USGS receives no request
 
@@ -117,6 +117,7 @@ A visitor opens the app, shares their location (or falls back to the world view)
 ## Notes
 
 - Decision: 2026-12-01 — the fallback shows the click-a-point prompt; the click itself works from story 2 (epic Notes).
+- Decision: 2026-12-01 — the search request names its mode explicitly, worldwide or around a point; around a point requires both point and radius, worldwide forbids them. Chosen over "no point and no radius means worldwide" so intent is explicit and later area shapes (rectangle, polygon) can add a mode.
 - Decision: 2026-12-01 — `hitl: true`: the live-API browser check below is part of this story's work, done by a person.
 - Decision: 2026-12-01 — the scaffold adds the commitlint hook for Conventional Commits and closes the AGENTS.md TODOs.
 - Open question: UX-OQ-1 — can map markers take keyboard focus in the chosen map library? Owner: developer, answered during this story; if not, record it in `NOTES.md` and a keyboard-reachable quake list goes to a later epic. Non-blocking.
