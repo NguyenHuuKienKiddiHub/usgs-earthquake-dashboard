@@ -13,6 +13,8 @@
     "test:watch": "vitest",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
+    "bench": "pnpm --filter @quake/server bench",
+    "contract": "pnpm --filter @quake/server contract",
     "prepare": "husky"
   },
   "devDependencies": {

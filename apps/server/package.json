@@ -7,7 +7,9 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsup",
     "start": "node dist/index.js",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "bench": "tsx scripts/benchmark.ts",
+    "contract": "tsx scripts/contract-check.ts"
   },
   "dependencies": {
     "@quake/shared": "workspace:*",
